@@ -9,6 +9,19 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from str_mut_signatures import __version__
+
+
+@pytest.fixture(scope="session")
+def record_filter_config(tmp_path_factory) -> str:
+    """Reproduce the record filters used by the original regression fixtures."""
+    path = tmp_path_factory.mktemp("quality-config") / "record_filters.json"
+    path.write_text(
+        '{"filter_by_sample_quality": false, "min_locus_callability": 0}', encoding="utf-8"
+    )
+    return str(path)
+
+
 # -------------------------------------------------------------------------
 # Helpers
 # -------------------------------------------------------------------------
@@ -67,7 +80,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 # -------------------------------------------------------------------------
-# MATRIX CASES FOR `extract`
+# MATRIX CASES FOR `build_mutation_matrix`
 # -------------------------------------------------------------------------
 
 CLI_MATRIX_CASES = [
@@ -111,20 +124,17 @@ CLI_MATRIX_CASES = [
 class TestCLIBasicUsage:
     """Basic CLI usage tests."""
 
-    # @TODO Write checks
     def test_cli_help(self):
         """`str_mut_signatures --help` runs and shows subcommands."""
         result = subprocess.run(["str_mut_signatures", "--help"], capture_output=True, text=True)
         assert result.returncode == 0
-        # very loose checks
-        assert "extract" in result.stdout
-        assert "nmf" in result.stdout
+        assert "{build_mutation_matrix,filter,nmf,project}" in result.stdout
 
     def test_version_command(self):
         """Test --version flag."""
         result = subprocess.run(["str_mut_signatures", "--version"], capture_output=True, text=True)
         assert result.returncode == 0
-        assert "2.0.1" in result.stdout
+        assert result.stdout.strip() == f"str_mut_signatures {__version__}"
 
     def test_no_arguments_fails(self):
         """Test that running without arguments fails."""
@@ -134,21 +144,25 @@ class TestCLIBasicUsage:
 
 
 # -------------------------------------------------------------------------
-# Tests: `extract` command
+# Tests: `build_mutation_matrix` command
 # -------------------------------------------------------------------------
 
 
-class TestCLIExtractCommand:
-    """Tests for `extract` command."""
+class TestCLIBuildMutationMatrixCommand:
+    """Tests for the mutation matrix command."""
 
-    def test_basic_extract(self, vcf_dir, temp_output_dir):
-        """Test basic extract command with motif length + ref length + change."""
+    def test_build_mutation_matrix_with_motif_length(
+        self, vcf_dir, temp_output_dir, record_filter_config
+    ):
+        """Build a matrix with motif length, reference length and repeat count change."""
         output_matrix = os.path.join(temp_output_dir, "counts_len1.tsv")
 
         result = subprocess.run(
             [
                 "str_mut_signatures",
-                "extract",
+                "build_mutation_matrix",
+                "--quality-config",
+                record_filter_config,
                 "--vcf-dir",
                 vcf_dir,
                 "--out-matrix",
@@ -180,14 +194,18 @@ class TestCLIExtractCommand:
             parts = col.split("_")
             assert len(parts) == 3, f"Unexpected column format: {col}"
 
-    def test_extract_with_full_motif(self, vcf_dir, temp_output_dir):
-        """Test extract command with full motif (--ru ru)."""
+    def test_build_mutation_matrix_with_full_motif(
+        self, vcf_dir, temp_output_dir, record_filter_config
+    ):
+        """Build a mutation matrix with full motifs (--ru ru)."""
         output_matrix = os.path.join(temp_output_dir, "counts_ru.tsv")
 
         result = subprocess.run(
             [
                 "str_mut_signatures",
-                "extract",
+                "build_mutation_matrix",
+                "--quality-config",
+                record_filter_config,
                 "--vcf-dir",
                 vcf_dir,
                 "--out-matrix",
@@ -213,6 +231,52 @@ class TestCLIExtractCommand:
             parts = col.split("_")
             assert len(parts) == 3, f"Unexpected column format: {col}"
 
+    def test_build_mutation_matrix_matches_shared_unphased_length(self, tmp_path):
+        vcf_dir = tmp_path / "vcfs"
+        vcf_dir.mkdir()
+        reference, longer, shorter = "A" * 13, "A" * 19, "A" * 12
+        vcf = (
+            "##fileformat=VCFv4.2\n"
+            '##INFO=<ID=RU,Number=1,Type=String,Description="Repeat unit">\n'
+            '##INFO=<ID=REF,Number=1,Type=Integer,Description="Reference repeat count">\n'
+            '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+            '##FORMAT=<ID=REPCN,Number=2,Type=Integer,Description="Repeat counts">\n'
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tNORMAL\tTUMOR\n"
+            f"chr1\t1\t.\t{reference}\t{longer},{shorter}\t.\tPASS\tRU=A;REF=13"
+            "\tGT:REPCN\t0|1:13,19\t2|0:12,13\n"
+            f"chr1\t100\t.\t{reference}\t{longer},{shorter}\t.\tPASS\tRU=A;REF=13"
+            "\tGT:REPCN\t0/1:13,19\t2/0:12,13\n"
+        )
+        (vcf_dir / "sample.vcf").write_text(vcf)
+        matrix_path = tmp_path / "matrix.tsv"
+
+        result = subprocess.run(
+            [
+                "str_mut_signatures",
+                "build_mutation_matrix",
+                "--vcf-dir",
+                str(vcf_dir),
+                "--out-matrix",
+                str(matrix_path),
+                "--n-jobs",
+                "1",
+                "--ru-length",
+                "--ref-length",
+                "--change",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        assert result.returncode == 0, result.stderr
+        matrix = pd.read_csv(matrix_path, sep="\t", index_col=0)
+        assert matrix.to_dict() == {
+            "LEN1_13_-1": {"sample": 1},
+            "LEN1_19_-6": {"sample": 1},
+            "LEN1_19_-7": {"sample": 1},
+        }
+
     def test_missing_vcf_dir_fails(self, temp_output_dir):
         """Test error handling when --vcf-dir points to a non-existent directory."""
         output_matrix = os.path.join(temp_output_dir, "counts.tsv")
@@ -220,7 +284,7 @@ class TestCLIExtractCommand:
         result = subprocess.run(
             [
                 "str_mut_signatures",
-                "extract",
+                "build_mutation_matrix",
                 "--vcf-dir",
                 "/nonexistent/vcfs",
                 "--out-matrix",
@@ -240,12 +304,12 @@ class TestCLIExtractCommand:
             or "error" in result.stderr.lower()
         )
 
-    def test_extract_missing_out_matrix_fails(self, vcf_dir):
+    def test_build_mutation_matrix_requires_output_path(self, vcf_dir):
         """Test that --vcf-dir without --out-matrix fails."""
         result = subprocess.run(
             [
                 "str_mut_signatures",
-                "extract",
+                "build_mutation_matrix",
                 "--vcf-dir",
                 vcf_dir,
                 "--ru-length",
@@ -265,15 +329,17 @@ class TestCLIExtractCommand:
 class TestCLINMFCommand:
     """Tests for `nmf` command."""
 
-    def test_nmf_runs_and_produces_outputs(self, vcf_dir, temp_output_dir):
-        """Integration test: extract -> nmf."""
-        # 1) Build matrix via extract
+    def test_nmf_runs_and_produces_outputs(self, vcf_dir, temp_output_dir, record_filter_config):
+        """Build a mutation matrix then run NMF."""
+        # 1) Build the mutation matrix
         matrix_path = os.path.join(temp_output_dir, "counts_for_nmf.tsv")
 
-        extract_result = subprocess.run(
+        matrix_result = subprocess.run(
             [
                 "str_mut_signatures",
-                "extract",
+                "build_mutation_matrix",
+                "--quality-config",
+                record_filter_config,
                 "--vcf-dir",
                 vcf_dir,
                 "--out-matrix",
@@ -287,10 +353,10 @@ class TestCLINMFCommand:
             timeout=300,
         )
 
-        assert extract_result.returncode == 0, (
-            "extract for NMF test failed\n"
-            f"STDOUT:\n{extract_result.stdout}\n\n"
-            f"STDERR:\n{extract_result.stderr}"
+        assert matrix_result.returncode == 0, (
+            "Matrix build for NMF test failed\n"
+            f"STDOUT:\n{matrix_result.stdout}\n\n"
+            f"STDERR:\n{matrix_result.stderr}"
         )
         assert os.path.exists(matrix_path), "Matrix for NMF was not created"
 
@@ -424,9 +490,11 @@ class TestCLIIntegration:
     # ------------------------------------------------------------------
     # Helper: run full CLI pipeline once and return pipeline_dir
     # ------------------------------------------------------------------
-    def run_full_cli_pipeline(self, vcf_dir: str, output_dir: str) -> Path:
+    def run_full_cli_pipeline(
+        self, vcf_dir: str, output_dir: str, record_filter_config: str
+    ) -> Path:
         """
-        1) extract: VCF dir -> count matrix
+        1) build_mutation_matrix: VCF dir -> count matrix
         2) filter: matrix -> filtered matrix
         3) nmf    : filtered matrix -> signatures + exposures + metadata.json
         4) project: new matrix -> new exposures
@@ -446,11 +514,13 @@ class TestCLIIntegration:
         new_exposures = pipeline_dir / "new_exposures_single_vcf.tsv"
 
         # ------------------------------------------------------------------
-        # 1) extract: from all VCFs
+        # 1) Build the matrix from all VCFs
         # ------------------------------------------------------------------
         self.run_cli(
             [
-                "extract",
+                "build_mutation_matrix",
+                "--quality-config",
+                record_filter_config,
                 "--vcf-dir",
                 vcf_dir,
                 "--out-matrix",
@@ -525,10 +595,12 @@ class TestCLIIntegration:
 
         shutil.copy2(first_vcf, new_vcf_dir / first_vcf.name)
 
-        # Extract for this single-VCF cohort
+        # Build the matrix for this single-VCF cohort
         self.run_cli(
             [
-                "extract",
+                "build_mutation_matrix",
+                "--quality-config",
+                record_filter_config,
                 "--vcf-dir",
                 str(new_vcf_dir),
                 "--out-matrix",
@@ -560,12 +632,12 @@ class TestCLIIntegration:
     # Tests
     # ------------------------------------------------------------------
 
-    def test_full_pipeline_cli_core(self, vcf_dir: str, output_dir: str):
+    def test_full_pipeline_cli_core(self, vcf_dir: str, output_dir: str, record_filter_config: str):
         """
         Full CLI pipeline that must succeed on all Python versions.
         Does NOT enforce exact file hashes.
         """
-        pipeline_dir = self.run_full_cli_pipeline(vcf_dir, output_dir)
+        pipeline_dir = self.run_full_cli_pipeline(vcf_dir, output_dir, record_filter_config)
 
         # Basic sanity checks for key files
         assert (pipeline_dir / "matrix_raw.tsv").is_file()

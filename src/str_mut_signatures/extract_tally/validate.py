@@ -22,8 +22,9 @@ class VCFValidationResult(NamedTuple):
     # Best guess of STR caller based on header fields:
     # - "gangstr"
     # - "constrain"
-    # - "unknown" if we can't decide
-    caller: Literal["gangstr", "constrain", "unknown"]
+    # - "pindel" for the cgpPindel FD/FC schema
+    # - "unknown" for other STR-annotated inputs
+    caller: Literal["gangstr", "constrain", "pindel", "unknown"]
 
 
 # Required header fields for STR-annotated VCFs (common to all)
@@ -42,6 +43,15 @@ def open_maybe_gzip(path: Path):
     return path.open("rt")
 
 
+def parse_info(info_field: str) -> dict:
+    info = {}
+    for item in info_field.split(";"):
+        if "=" in item:
+            key, val = item.split("=", 1)
+            info[key] = val
+    return info
+
+
 def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
     """
     Inspect only the VCF header to determine:
@@ -57,7 +67,7 @@ def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
         * first sample column after FORMAT = normal
         * second sample column after FORMAT = tumor
     - which copy-number field is present (REPCN or REPLEN)
-    - best guess of the STR caller (gangstr / constrain / unknown)
+    - best guess of the STR caller (gangstr / constrain / pindel / unknown)
 
     Parameters
     ----------
@@ -75,7 +85,7 @@ def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
         genotype_separator  : "|" for phased, "/" for unphased, or None if
                               GT could not be determined from the first record.
         copy_number_field   : "REPCN", "REPLEN", or None.
-        caller              : "gangstr", "constrain", or "unknown".
+        caller              : "gangstr", "constrain", "pindel", or "unknown".
     """
     path = Path(vcf_path)
 
@@ -84,6 +94,8 @@ def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
     sample_names: list[str] = []
     format_col_idx: int | None = None
     first_record_line: str | None = None
+    gangstr_source = False
+    cgppindel_source = False
 
     with open_maybe_gzip(path) as fh:
         for raw_line in fh:
@@ -119,6 +131,11 @@ def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
                 else:
                     sample_names = fields[format_col_idx + 1 :]
 
+            elif line.startswith(("##source=", "##source_")):
+                source = line.partition("=")[2].strip('"').lower()
+                gangstr_source |= source.startswith("gangstr")
+                cgppindel_source |= source.startswith(("cgppindel", "pindel_2_combined_vcf"))
+
             elif line.startswith("#"):
                 # other header lines, ignore
                 continue
@@ -140,7 +157,7 @@ def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
         has_str_annotations = False
         copy_number_field = None
 
-    # --- Caller heuristic (GangSTR vs conSTRain) -----------------------------
+    # --- Caller heuristic ---------------------------------------------------
     # GangSTR-specific clues:
     #  - FORMAT: REPCN, REPCI, RC, ENCLREADS, FLNKREADS, ML, INS, STDERR, QEXP, GGL
     #  - INFO: GRID, EXPTHRESH, STUTTERUP, STUTTERDOWN, STUTTERP
@@ -157,25 +174,14 @@ def validate_vcf(vcf_path: str | Path) -> VCFValidationResult:
         "GGL",
     }
 
-    # conSTRain-specific clues:
-    #  - FORMAT: CN, FREQS, REPLEN
-    constrain_markers_format = {"CN", "FREQS", "REPLEN"}
-
-    is_gangstr = bool(
-        ("REPCN" in format_ids)
-        and (gangstr_markers_info & info_ids or gangstr_markers_format & format_ids)
-    )
-    is_constrain = bool(("REPLEN" in format_ids) and (constrain_markers_format & format_ids))
-
-    if is_gangstr and not is_constrain:
-        caller: Literal["gangstr", "constrain", "unknown"] = "gangstr"
-    elif is_constrain and not is_gangstr:
+    caller: Literal["gangstr", "constrain", "pindel", "unknown"] = "unknown"
+    if copy_number_field == "REPLEN":
         caller = "constrain"
-    elif is_gangstr and is_constrain:
-        # Extremely unlikely, but in case of mixed headers fall back to unknown
-        caller = "unknown"
-    else:
-        caller = "unknown"
+    elif copy_number_field == "REPCN":
+        if gangstr_source or gangstr_markers_info & info_ids or gangstr_markers_format & format_ids:
+            caller = "gangstr"
+        elif cgppindel_source or {"FD", "FC"} <= format_ids:
+            caller = "pindel"
 
     # --- Sample info ---------------------------------------------------------
     has_paired_samples = len(sample_names) >= 2

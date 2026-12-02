@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 as far as reasonably possible for a research codebase.
 
+## [3.0.0] - 2026-12-02
+
+### Added
+
+* Added opt-in quality checks for paired GangSTR, conSTRain and STR-annotated VCFs, including Mutect2 and cgpPindel annotations.
+* Added one `QualityFilterConfig` for site filters, repeat perfection, sample quality, and cohort locus callability. Pass it to the Python extraction functions or load the same settings from a JSON file with `build_mutation_matrix --quality-config`.
+* Added quality reports with summary counts and fractions, callability, and per-record outcomes. Use `return_quality_report=True` in Python or `--quality-report PATH` for CLI JSON output. Reports are available with or without filtering.
+* Added opt-in `LOHConfig` to tally potential loss of heterozygosity when a normal heterozygote becomes homozygous for one of its repeat lengths in the tumor. Eligible candidates contribute one count to `LOH` in place of their repeat-length delta. Reports include reference retention, GangSTR enclosing-read support, and nearby SNP evidence when available.
+
+### Changed
+
+* The CLI command `build_mutation_matrix` now matches the Python function name.
+* Extraction uses usable repeat copy numbers to identify somatic changes. All VCF quality filters are activated through a configuration and their results appear in the requested report.
+* `QualityFilterConfig()` provides the starting quality thresholds. For GangSTR, both samples need complete diploid genotypes with valid allele indices, `DP >= 25`, native `Q >= 0.95`, and at least three enclosing reads per called length with balance of at least 0.15 in heterozygotes. conSTRain and annotated VCFs use caller-specific fields.
+* The starting configuration requires at least 20% of input pairs to pass quality checks at each locus. Eligible unchanged pairs count toward callability. Use `min_locus_callability=0` for variant-only inputs where absent records provide no callability evidence.
+* The configured site `FILTER` check accepts `.` for native GangSTR and conSTRain records.
+* Unphased genotypes match shared repeat lengths one copy at a time before inferring changes from the remaining lengths. For example, `13/19 → 12/13` contributes one inferred `19 → 12` change. Phasing is evaluated per VCF record.
+
 ## [2.0.1] - 2026-03-20
 ### Added
 
@@ -335,8 +353,7 @@ as far as reasonably possible for a research codebase.
 
   - CLI now has four subcommands:
 
-    - `extract`:
-      - Reads a directory of VCFs and writes a count matrix.
+    - Matrix construction reads a directory of VCFs and writes a count matrix.
 
     - **`filter` (new)**:
       - Runs `filter_mutation_matrix` with manual, elbow, or percentile
@@ -366,8 +383,8 @@ as far as reasonably possible for a research codebase.
       - VCF → parse → matrix → filter → NMF → save/load → project.
 
     - CLI pipeline:
-      - `extract → filter → nmf → project` via the actual `str_mut_signatures`
-        console script.
+      - Matrix construction, filtering, NMF, and projection through the
+        `str_mut_signatures` console script.
 
   - Tests now:
     - Save all intermediate outputs into `tests/output/...`.
@@ -453,4 +470,4 @@ _Initial release_
   - Parsing STR-annotated paired tumor–normal VCFs.
   - Constructing mutation count matrices using motif length, reference length,
     and tumor–normal change.
-  - A simple NMF wrapper and minimal CLI (`extract`, `nmf`).
+  - A simple NMF wrapper and CLI for matrix construction and NMF.

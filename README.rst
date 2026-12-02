@@ -26,6 +26,8 @@ Contents
 - `Installation`_
 - `Quick start`_
 - `Input format`_
+- `VCF quality filtering`_
+- `Potential loss of heterozygosity`_
 - `Annotating standard VCFs`_
 - `Matrix construction`_
 - `Filtering mutation matrices`_
@@ -93,7 +95,7 @@ Basic pipeline
     )
 
     # 1) Parse annotated paired tumor–normal VCF files into a long table
-    mutations = parse_vcf_files("vcf_directory/", n_jobs=4) # n_jobs for parallel processing
+    mutations = parse_vcf_files("vcf_directory/", n_jobs=4)
 
     # 2) Build a mutation count matrix
     # ru_length:
@@ -171,11 +173,11 @@ Basic pipeline
 Command Line
 ------------
 
-1. **Extract** somatic STR mutation counts from paired tumor–normal VCFs:
+1. **Build a mutation count matrix** from paired tumor–normal VCFs:
 
 .. code-block:: shell
 
-    str_mut_signatures extract \
+    str_mut_signatures build_mutation_matrix \
         --vcf-dir data/vcfs/ \
         --out-matrix counts_raw.tsv \
         --ru-length \
@@ -184,7 +186,9 @@ Command Line
         --change \
         --n-jobs 4
 
-This produces a count matrix (TSV) with:
+This command counts somatic changes from usable repeat copy numbers. Add
+``--quality-config`` to apply `VCF quality filtering`_ before counting.
+The count matrix (TSV) has:
 
 - rows = samples
 - columns = STR mutation features such as:
@@ -285,25 +289,36 @@ Required structure
 Example schemas
 ---------------
 
-**GangSTR / strvcf_annotator-style**
+**GangSTR**
 
 .. code-block:: text
 
+    ##fileformat=VCFv4.2
     ##INFO=<ID=RU,Number=1,Type=String,Description="Repeat unit">
     ##INFO=<ID=REF,Number=1,Type=Integer,Description="Reference repeat count">
-    ##FORMAT=<ID=REPCN,Number=R,Type=Integer,Description="Per-allele repeat copy number">
-    #CHROM POS  ID REF ALT QUAL FILTER INFO        FORMAT        NORMAL     TUMOR
-    chr1   100 .  A   AT  .    .     RU=A;REF=10  GT:REPCN      0/0:10,10  0/1:10,11
+    ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+    ##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Informative read depth">
+    ##FORMAT=<ID=Q,Number=1,Type=Float,Description="GangSTR genotype quality">
+    ##FORMAT=<ID=REPCN,Number=.,Type=Integer,Description="Per-allele repeat copy number">
+    ##FORMAT=<ID=ENCLREADS,Number=1,Type=String,Description="Enclosing reads by repeat count">
+    #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	NORMAL	TUMOR
+    chr1	100	.	AAAAAAAAAA	AAAAAAAAAAA	.	.	RU=A;REF=10	GT:DP:Q:REPCN:ENCLREADS	0/0:30:0.99:10,10:10,25	0/1:30:0.98:10,11:10,18|11,8
 
 **conSTRain-style**
 
 .. code-block:: text
 
+    ##fileformat=VCFv4.2
     ##INFO=<ID=RU,Number=1,Type=String,Description="Repeat unit">
     ##INFO=<ID=REF,Number=1,Type=Integer,Description="Reference repeat count">
-    ##FORMAT=<ID=REPLEN,Number=R,Type=Integer,Description="Per-allele repeat length in repeat units">
-    #CHROM POS  ID REF ALT QUAL FILTER INFO        FORMAT        NORMAL       TUMOR
-    chr1   100 .  A   AT  .    .     RU=A;REF=10  GT:REPLEN     0/0:10,10    0/1:10,11
+    ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+    ##FORMAT=<ID=FT,Number=1,Type=String,Description="Genotype filter status">
+    ##FORMAT=<ID=CN,Number=1,Type=Integer,Description="Copy number">
+    ##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Fully spanning read depth">
+    ##FORMAT=<ID=FREQS,Number=1,Type=String,Description="Spanning reads by repeat length">
+    ##FORMAT=<ID=REPLEN,Number=1,Type=String,Description="Per-allele repeat length">
+    #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	NORMAL	TUMOR
+    chr1	100	.	AAAAAAAAAA	AAAAAAAAAAA	0	.	RU=A;REF=10	GT:FT:CN:DP:FREQS:REPLEN	0/0:PASS:2:30:10,30:10,10	0/1:PASS:2:30:10,22|11,8:10,11
 
 From such records, ``str_mut_signatures``:
 
@@ -314,6 +329,265 @@ From such records, ``str_mut_signatures``:
 - Uses only these somatic STR events for downstream count matrices and signature extraction.
 
 
+VCF quality filtering
+=====================
+
+VCF quality filtering is opt-in. Pass ``QualityFilterConfig()`` to the Python
+API to use the starting quality thresholds. The CLI loads quality settings
+from a JSON file supplied with ``--quality-config``. With sample quality
+checks enabled, each sample needs a complete diploid ``GT`` with indices
+that refer to the record's ``REF`` or ``ALT`` alleles and valid repeat copy
+numbers for both alleles. A missing or invalid required value makes the
+pair ineligible and is recorded in the quality report. For a heterozygous
+genotype, balance is the smaller support count divided by the sum of
+support for the two called alleles.
+
+Caller-specific checks
+----------------------
+
+- **GangSTR** requires ``DP`` ≥ 25 informative reads and native ``Q`` ≥ 0.95 in
+  both samples. For a heterozygote, ``ENCLREADS`` must contain at least three
+  enclosing reads for each called length and the balance must be ≥ 0.15.
+  The sample-level ``FORMAT/FILTER`` must pass when present. GangSTR writes
+  ``Q=-1`` when it skips quality scoring, which counts as missing ``Q``.
+  `GangSTR FORMAT fields <https://github.com/gymreklab/GangSTR#format-fields>`__,
+  `GangSTR quality score handling <https://github.com/gymreklab/GangSTR/blob/master/src/genotyper.cpp#L184-L193>`__
+- **conSTRain** requires ``DP`` ≥ 25 fully spanning reads and ``FT=PASS`` in both
+  samples. For a heterozygote, ``FREQS`` must contain at least three spanning
+  reads for each called length and the balance must be ≥ 0.15.
+  `conSTRain FORMAT fields and filter tags <https://github.com/acg-team/ConSTRain#constrain-info-and-format-fields>`_
+- **STR-annotated VCFs**, including annotated Mutect2 calls, use the source
+  caller's ``DP`` ≥ 25 and site ``FILTER=PASS``. For a heterozygote, ``AD``
+  supplies counts for the called ``GT`` indices, with at least three reads per
+  called allele and balance ≥ 0.15. A minimum Phred-scaled ``GQ`` is optional and
+  requires that the caller emits it for both samples.
+  `strvcf_annotator output fields <https://github.com/acg-team/strvcf_annotator#output-format>`__,
+  `VCF specification <https://samtools.github.io/hts-specs/VCFv4.3.pdf>`__,
+  `GATK FilterMutectCalls <https://gatk.broadinstitute.org/hc/en-us/articles/4404607509403-FilterMutectCalls>`__
+- **STR-annotated cgpPindel VCFs** use fragment depth ``FD`` ≥ 25 and site
+  ``FILTER=PASS``. For a biallelic heterozygote, ``FC`` supplies alternate
+  fragment support and ``FD - FC`` estimates reference support. Each count
+  must be ≥ 3 and the balance must be ≥ 0.15. A heterozygote with ``FC > FD``
+  is ineligible because the reference support estimate is undefined.
+  `cgpPindel fragment counting <https://github.com/cancerit/cgpPindel/blob/dev/perl/lib/Sanger/CGP/Pindel/OutputGen/CombinedRecordGenerator.pm#L187-L217>`_
+
+The starting configuration rejects named site ``FILTER`` failures and
+``INFO/PERFECT=FALSE``. A site ``FILTER`` of ``.`` is accepted for native
+GangSTR and conSTRain when the site check is enabled.
+
+Locus callability and reporting
+-------------------------------
+
+A locus is identified by chromosome and position. The starting configuration
+retains loci where at least 20% of the successfully parsed tumor–normal pairs
+pass quality checks. The numerator includes eligible pairs with unchanged
+repeat counts. The denominator includes every successfully parsed paired VCF,
+including files with no record at that position. Set ``min_locus_callability``
+to ``0`` for variant-only inputs such as annotated Mutect2 callsets when absent
+records provide no evidence of callability.
+
+Use ``--quality-report PATH`` with ``build_mutation_matrix`` to write a JSON
+report. In Python, pass ``return_quality_report=True`` to either extraction
+function to return ``(mutations, report)``. Both interfaces can report with or
+without a filter configuration. The report has two keys.
+
+- ``summary`` contains counts and fractions for rejection reasons, changes
+  removed by the locus cutoff, unchanged calls, and retained mutations. One
+  record can have multiple reasons and contributes once to the overall
+  rejection count. Fractions range from 0 to 1 and use ``None`` in Python or
+  ``null`` in JSON when the denominator is zero. The ``locus_callability``
+  summary also uses that value when the cutoff is disabled.
+- ``records`` contains one entry per parsed locus record, including unchanged
+  calls. Each entry has ``sample``, ``tmp_id``, ``caller``, ``eligible``,
+  ``callable_pairs``, ``total_pairs``, ``callability``, ``locus_pass``, and
+  ``reasons``. ``eligible`` describes pair-level checks and ``locus_pass``
+  describes the locus cutoff. ``reasons`` uses semicolons to separate reasons
+  and prefixes sample-specific reasons with ``normal:`` or ``tumor:``. Absent
+  records count toward the denominator.
+
+Filtering totals and reasons are available in the requested report. The CLI
+writes the report even if no somatic mutations pass and a count matrix cannot
+be built.
+
+Configuring filters
+-------------------
+
+The first Python call uses the default extraction behavior. The second
+applies the starting GangSTR quality thresholds and returns a report.
+
+.. code-block:: python
+
+    from str_mut_signatures import QualityFilterConfig, parse_vcf_files
+
+    mutations = parse_vcf_files("vcf_directory/", n_jobs=4)
+
+    quality_config = QualityFilterConfig(
+        filter_by_pass=True,
+        filter_by_perfect=True,
+        filter_by_sample_quality=True,
+        gangstr_min_dp=25,
+        gangstr_min_q=0.95,
+        gangstr_min_enclosing_reads=3,
+        gangstr_min_het_balance=0.15,
+        min_locus_callability=0.20,
+    )
+    filtered_mutations, report = parse_vcf_files(
+        "vcf_directory/",
+        quality_filter=quality_config,
+        return_quality_report=True,
+        n_jobs=4,
+    )
+
+Use the same field names in a JSON configuration file. Save the following
+settings as ``quality_config.json`` and use it with the CLI or load it in Python
+with ``QualityFilterConfig.from_file("quality_config.json")``. Omitted fields
+use the values from ``QualityFilterConfig()``. An empty JSON object ``{}``
+activates that configuration unchanged.
+
+.. code-block:: json
+
+    {
+      "filter_by_pass": true,
+      "filter_by_perfect": true,
+      "filter_by_sample_quality": true,
+      "gangstr_min_dp": 25,
+      "gangstr_min_q": 0.95,
+      "gangstr_min_enclosing_reads": 3,
+      "gangstr_min_het_balance": 0.15,
+      "min_locus_callability": 0.20
+    }
+
+- ``filter_by_pass`` controls the site ``FILTER`` check and the GangSTR sample
+  ``FILTER`` check when sample quality filtering is enabled.
+  ``filter_by_perfect`` controls repeat perfection.
+  ``filter_by_sample_quality`` controls genotype and sample quality checks,
+  including native sample filter fields.
+- conSTRain settings are ``constrain_min_dp``, ``constrain_require_ft``,
+  ``constrain_min_spanning_reads``, and ``constrain_min_het_balance``.
+- Settings for annotated VCFs are ``annotated_min_dp``, ``annotated_min_gq``,
+  ``annotated_min_allele_reads``, and ``annotated_min_het_balance``. These also
+  apply to annotated cgpPindel VCFs using fragment depth and support.
+- Use ``None`` in Python or ``null`` in JSON to disable a numeric sample
+  threshold. Use ``0`` for ``min_locus_callability`` to disable the locus cutoff.
+
+
+Potential loss of heterozygosity
+================================
+
+Use ``LOHConfig`` to count potential loss of heterozygosity in supported paired
+STR VCFs. Set ``loh`` in the same ``QualityFilterConfig`` used for extraction.
+Each candidate that passes the configured checks contributes one count to the
+``LOH`` matrix column in place of its repeat-length delta. Request a quality
+report to inspect supporting evidence. The default ``loh`` setting is
+``None`` in Python or ``null`` in JSON.
+
+Candidates and evidence
+-----------------------
+
+A candidate has a complete, valid diploid genotype in each sample. The normal
+has two different repeat lengths and the tumor is homozygous for one of those
+lengths. Both ``8/14 → 8/8`` and ``8/14 → 14/14`` qualify.
+The candidate is reported even when another configured quality check rejects
+the pair. Matrix eligibility still follows the configured pair and locus
+filters.
+
+GangSTR ``DP`` counts informative reads, while ``ENCLREADS`` counts reads that
+fully enclose a specific repeat length. A length absent from a valid histogram
+has zero enclosing reads. Native ``NULL`` means the histogram is empty, so
+there are no enclosing reads to assess allele loss. High total depth alone
+provides limited evidence if few reads enclose the repeat.
+`GangSTR FORMAT fields <https://github.com/gymreklab/GangSTR#format-fields>`__,
+`GangSTR empty histogram handling <https://github.com/gymreklab/GangSTR/blob/master/src/likelihood_maximizer.cpp#L319-L324>`__
+
+SNP evidence comes from the same paired VCF and chromosome within
+``snp_window_bp`` bases on either side of the STR's ``POS``–``END`` interval.
+The default is 100,000 bases. The window is centered on ``POS`` when
+``END`` is unavailable. Nearby biallelic SNPs where the normal is heterozygous
+contribute their tumor allelic depth when available. With the site filter
+enabled, SNP records with named site failures are excluded. A shift toward one allele
+can support an interpretation of local allelic imbalance. Tumor purity affects
+the residual allele fraction, and sparse SNP coverage or low enclosing-read
+support limits interpretation. The report supplies read counts and fractions
+for review.
+`VCF genotype and allelic-depth specification <https://samtools.github.io/hts-specs/VCFv4.3.pdf>`_
+
+Report fields
+-------------
+
+When LOH reporting is enabled, ``records[].loh`` contains a dictionary for each
+candidate and ``None`` in Python or ``null`` in JSON for other records.
+
+- ``retained_length``, ``disappearing_length``, and
+  ``retained_matches_reference`` describe the change in called repeat lengths.
+  The reference comparison uses numeric ``INFO/REF`` and reports a missing
+  value when that field is absent or invalid. Preferential reference retention
+  can reflect genotyping bias.
+  ``counted_in_matrix`` indicates whether the candidate's mutation row passed
+  the configured extraction filters.
+- ``normal`` and ``tumor`` each contain ``dp``, ``enclosing_reads_total``,
+  ``retained_enclosing_reads``, ``disappearing_enclosing_reads``, and
+  ``disappearing_enclosing_fraction``. The fraction divides support for the
+  disappearing length by support for the two normal called lengths. The total
+  sums reads across all observed lengths.
+- ``nearby_snps`` contains ``normal_heterozygous_count``, ``usable_count``,
+  ``median_tumor_minor_allele_fraction``, and ``records`` with the SNP's
+  ``pos``, ``ref``, ``alt``, ``normal_gt``, ``tumor_ad``,
+  ``tumor_alt_fraction``, ``tumor_minor_allele_fraction``, and
+  ``tumor_disappearing_haplotype_fraction``. The last field divides tumor
+  support for the SNP allele on the disappearing STR haplotype by total SNP
+  allele depth. It is available when the normal SNP and STR have phased
+  genotypes in the same explicit ``PS``. The indexed STR alleles must also
+  agree with the reported repeat lengths after converting sequence length
+  differences from the VCF reference allele into repeat units and adding them
+  to ``INFO/REF``.
+- ``summary.potential_loh`` gives the total number of ``candidates`` and the
+  number ``counted`` after filtering.
+
+Enabling LOH counts
+-------------------
+
+.. code-block:: python
+
+    from str_mut_signatures import (
+        LOHConfig, QualityFilterConfig, build_mutation_matrix, parse_vcf_files,
+    )
+
+    quality_with_loh = QualityFilterConfig(loh=LOHConfig(snp_window_bp=100_000))
+    mutations, report = parse_vcf_files(
+        "vcf_directory/", quality_filter=quality_with_loh, return_quality_report=True
+    )
+    matrix = build_mutation_matrix(mutations)
+
+To use the starting quality thresholds with LOH counting in the CLI, save the
+following as ``quality_with_loh.json``.
+
+.. code-block:: json
+
+    {"loh": {}}
+
+To use the same CLI command with only LOH counting enabled, save the following as
+``loh_only.json`` and pass that file to ``--quality-config``. In Python, pass
+the same fields to ``QualityFilterConfig`` and set ``loh=LOHConfig()``.
+
+.. code-block:: json
+
+    {
+      "filter_by_pass": false,
+      "filter_by_perfect": false,
+      "filter_by_sample_quality": false,
+      "min_locus_callability": 0,
+      "loh": {}
+    }
+
+.. code-block:: shell
+
+    str_mut_signatures build_mutation_matrix \
+        --vcf-dir data/vcfs/ \
+        --out-matrix counts.tsv \
+        --quality-config quality_with_loh.json \
+        --quality-report extraction_qc.json
+
+
 Annotating standard VCFs
 ========================
 
@@ -321,7 +595,8 @@ If your VCFs lack ``RU``, ``REF``, or copy-number fields, you can annotate them 
 the tool ``strvcf_annotator``:
 
 - Takes standard VCF + STR reference.
-- Produces STR-annotated VCFs compatible with ``str_mut_signatures``.
+- Produces STR-annotated VCFs with repeat annotations. Quality checks use
+  fields from the original variant caller.
 
 For details see: `strvcf_annotator  <https://github.com/acg-team/strvcf_annotator/>`_.
 
@@ -340,6 +615,12 @@ Each feature key can include:
 - repeat-unit content via ``ru`` (optional)
 - reference repeat count via ``ref_length``
 - tumor–normal delta via ``change``
+
+For unphased calls, shared repeat lengths are matched first, one copy at a
+time. Any remaining normal and tumor lengths are paired in ascending
+order to infer the changes. For example, ``13/19 → 12/13`` matches one
+copy of ``13`` and tallies a single inferred ``19 → 12`` change (``-7``).
+Each VCF record is compared in allele order when both calls are phased.
 
 Repeat-unit content modes
 -------------------------
@@ -652,18 +933,20 @@ Global options
 - ``-v / --verbose``: Enable verbose logging.
 - ``--version``: Show package version.
 
-Extract
--------
+``build_mutation_matrix``
+-------------------------
 
 .. code-block:: shell
 
-    str_mut_signatures extract \
+    str_mut_signatures build_mutation_matrix \
         --vcf-dir PATH \
         --out-matrix OUTPUT.tsv \
         [--ru-length] \
         [--ru {class,ru}] \
         [--ref-length] \
-        [--change]
+        [--change] \
+        [--quality-config PATH] \
+        [--quality-report PATH]
 
 Key options:
 
@@ -677,6 +960,19 @@ Key options:
 - ``--ref-length``: Include reference repeat length in feature labels.
 - ``--change``: Encode tumor–normal repeat-length change and restrict to somatic events.
 - ``--out-matrix``: Output TSV with samples as rows and STR mutation features as columns.
+
+- ``--quality-config PATH`` enables `VCF quality filtering`_ with settings
+  from a JSON file.
+- ``--quality-report PATH`` writes the summary and record-level outcomes to a
+  JSON file. It can be used on its own or with ``--quality-config``.
+
+.. code-block:: shell
+
+    str_mut_signatures build_mutation_matrix \
+        --vcf-dir data/vcfs/ \
+        --out-matrix counts_filtered.tsv \
+        --quality-config quality_config.json \
+        --quality-report extraction_qc.json
 
 
 Filter
@@ -761,7 +1057,10 @@ Main functions
 .. code-block:: python
 
     from str_mut_signatures import (
+        LOHConfig,
+        QualityFilterConfig,
         parse_vcf_files,
+        process_vcf_to_rows,
         build_mutation_matrix,
         filter_mutation_matrix,
         run_nmf,
@@ -770,7 +1069,17 @@ Main functions
         project_onto_signatures,
     )
 
-- ``parse_vcf_files(vcf_dir)`` → DataFrame of per-locus STR mutation data.
+- ``parse_vcf_files(vcf_dir, ...)`` → DataFrame of STR mutations across paired
+  VCFs. A quality configuration can apply cohort callability filtering.
+- ``process_vcf_to_rows(vcf_path, ...)`` → list of STR mutation dictionaries for
+  one paired VCF. When enabled, callability is computed using that pair.
+- Either extraction function returns ``(mutations, report)`` when called with
+  ``return_quality_report=True``.
+- ``QualityFilterConfig(...)`` configures quality checks for both extraction
+  functions. ``QualityFilterConfig.from_file(path)`` loads the CLI's JSON
+  configuration format for use in Python.
+- ``LOHConfig(...)`` enables potential LOH counting when supplied
+  as the ``loh`` field of ``QualityFilterConfig``.
 - ``build_mutation_matrix(mutations, ...)`` → samples x features count matrix.
 - ``filter_mutation_matrix(matrix, ...)`` → filtered matrix + summary.
 - ``run_nmf(matrix, n_signatures, ...)`` → ``NMFResult(signatures, exposures, model_params)``.
@@ -803,6 +1112,8 @@ Output
 Typical outputs include:
 
 - **Count matrices** (TSV): samples x STR mutation features.
+- **Quality reports** (JSON) with filtering totals, pair eligibility, locus
+  callability, reasons for exclusion, and optional potential LOH evidence.
 - **Filtered matrices** (TSV): reduced feature space for robust NMF.
 - **NMF signatures** and **exposures** (TSV).
 - **Metadata** (JSON) describing NMF runs and parameters.

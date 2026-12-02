@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -13,6 +14,7 @@ import pandas as pd
 from . import __version__
 from .extract_tally.extract_mutations import parse_vcf_files
 from .extract_tally.filter import filter_mutation_matrix
+from .extract_tally.quality import QualityFilterConfig
 from .extract_tally.tally import build_mutation_matrix
 from .nmf.nmf import (
     load_nmf_result,
@@ -48,12 +50,12 @@ def create_parser() -> argparse.ArgumentParser:
         epilog="""
 Examples:
 
-  # 1) Extract somatic STR mutation counts from paired tumor–normal VCFs
-  str_mut_signatures extract \
-    --vcf-dir data/vcfs \
-    --out-matrix counts_len.tsv \
-    --ru-length \
-    --ref-length \
+  # 1) Build a somatic STR mutation count matrix from paired tumor–normal VCFs
+  str_mut_signatures build_mutation_matrix \\
+    --vcf-dir data/vcfs \\
+    --out-matrix counts_len.tsv \\
+    --ru-length \\
+    --ref-length \\
     --change
 
   # 2) Filter a count matrix (feature-level filtering)
@@ -75,11 +77,10 @@ Examples:
       --out-exposures new_exposures.tsv
 
   # Enable verbose logging
-  str_mut_signatures extract \\
+  str_mut_signatures --verbose build_mutation_matrix \\
       --vcf-dir data/vcfs/ \\
       --out-matrix counts_len1.tsv \\
-      --ru-length --ref-length --change \\
-      --verbose
+      --ru-length --ref-length --change
         """,
     )
 
@@ -104,37 +105,37 @@ Examples:
     )
 
     # ------------------------------------------------------------------
-    # extract subcommand
+    # build_mutation_matrix subcommand
     # ------------------------------------------------------------------
-    extract_parser = subparsers.add_parser(
-        "extract",
-        help="Extract somatic STR mutation counts from VCFs",
+    build_matrix_parser = subparsers.add_parser(
+        "build_mutation_matrix",
+        help="Build a somatic STR mutation count matrix from VCFs",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="Extract somatic STR mutation counts from paired tumor–normal VCF files.",
+        description="Build a somatic STR mutation count matrix from paired tumor–normal VCF files.",
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--vcf-dir",
         required=True,
         type=str,
         help="Directory with STR-annotated, paired tumor–normal VCF files.",
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--out-matrix",
         required=True,
         type=str,
         help="Path to output TSV file with samples as rows and STR mutation features as columns.",
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--ru-length",
         action="store_true",
         default=False,
         help="Include repeat-unit length as LEN{len(motif)} in feature labels.",
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--ru",
         choices=["class", "ru"],
         default=None,
@@ -146,23 +147,37 @@ Examples:
         ),
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--ref-length",
         action="store_true",
         help="Include reference repeat length in feature labels.",
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--change",
         action="store_true",
         help="Encode tumor–normal repeat-length change and restrict to somatic events.",
     )
 
-    extract_parser.add_argument(
+    build_matrix_parser.add_argument(
         "--n-jobs",
         type=int,
         default=None,
         help="Number of parallel jobs to use for processing VCF files.",
+    )
+
+    quality_args = build_matrix_parser.add_argument_group("VCF filtering")
+    quality_args.add_argument(
+        "--quality-config",
+        type=Path,
+        metavar="PATH",
+        help="Enable VCF filtering with a JSON quality configuration.",
+    )
+    quality_args.add_argument(
+        "--quality-report",
+        type=Path,
+        metavar="PATH",
+        help="Write a JSON report with summary counts and per-record rejection reasons.",
     )
 
     # ------------------------------------------------------------------
@@ -345,13 +360,29 @@ Examples:
 
 def validate_args(args: argparse.Namespace) -> None:
     """Validate CLI arguments."""
-    if args.command == "extract":
+    if args.command == "build_mutation_matrix":
         if not os.path.isdir(args.vcf_dir):
             raise ValidationError(f"--vcf-dir not found or not a directory: {args.vcf_dir}")
 
-        out_parent = Path(args.out_matrix).resolve().parent
-        if not out_parent.exists():
-            raise ValidationError(f"Parent directory for --out-matrix not found: {out_parent}")
+        matrix_path = Path(args.out_matrix).resolve()
+        if not matrix_path.parent.exists():
+            raise ValidationError(f"Parent directory for --out-matrix not found: {matrix_path.parent}")
+
+        report_path = None
+        if args.quality_report is not None:
+            report_path = args.quality_report.resolve()
+            if not report_path.parent.is_dir():
+                raise ValidationError(
+                    f"Parent directory for --quality-report not found: {report_path.parent}"
+                )
+            if report_path == matrix_path:
+                raise ValidationError("--quality-report and --out-matrix require different paths.")
+
+        if (
+            args.quality_config is not None
+            and args.quality_config.resolve() in (matrix_path, report_path)
+        ):
+            raise ValidationError("--quality-config must use a different path from the output files.")
 
     elif args.command == "filter":
         if not os.path.isfile(args.matrix):
@@ -400,10 +431,31 @@ def validate_args(args: argparse.Namespace) -> None:
 # ----------------------------------------------------------------------
 
 
-def run_extract_cli(args: argparse.Namespace, logger: logging.Logger) -> None:
-    """Run the extract workflow."""
+def run_build_mutation_matrix_cli(args: argparse.Namespace, logger: logging.Logger) -> None:
+    """Build a count matrix from paired VCFs."""
+    quality_filter = None
+    if args.quality_config is not None:
+        try:
+            quality_filter = QualityFilterConfig.from_file(args.quality_config)
+        except ValueError as err:
+            raise ValidationError(str(err)) from err
+
     logger.info("Loading VCFs from directory: %s", args.vcf_dir)
-    mutations = parse_vcf_files(args.vcf_dir, n_jobs=args.n_jobs)
+    extraction = parse_vcf_files(
+        args.vcf_dir,
+        n_jobs=args.n_jobs,
+        quality_filter=quality_filter,
+        return_quality_report=args.quality_report is not None,
+    )
+
+    if isinstance(extraction, tuple):
+        mutations, quality_report = extraction
+        logger.info("Writing quality report to: %s", args.quality_report)
+        with args.quality_report.open("w", encoding="utf-8") as report_file:
+            json.dump(quality_report, report_file, indent=2)
+            report_file.write("\n")
+    else:
+        mutations = extraction
 
     if mutations.empty:
         raise RuntimeError(f"No mutations parsed from directory: {args.vcf_dir}")
@@ -562,8 +614,8 @@ def main() -> int:
         # Validate arguments
         validate_args(args)
 
-        if args.command == "extract":
-            run_extract_cli(args, logger)
+        if args.command == "build_mutation_matrix":
+            run_build_mutation_matrix_cli(args, logger)
         elif args.command == "filter":
             run_filter_cli(args, logger)
         elif args.command == "nmf":
