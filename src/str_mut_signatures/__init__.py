@@ -15,6 +15,7 @@ from .extract_tally.extract_mutations import (
 from .extract_tally.filter import (
     filter_mutation_matrix,
 )
+from .extract_tally.quality import LOHConfig, QualityFilterConfig
 from .extract_tally.tally import (
     build_mutation_matrix,
 )
@@ -34,11 +35,13 @@ from .nmf.plot import (
 
 __author__ = "Olesia Kondrateva"
 __email__ = "xkdnoa@gmail.com"
-__version__ = "2.0.1"
+__version__ = "3.0.0"
 
 __all__ = [
     # VCF → mutations
     "parse_vcf_files",
+    "QualityFilterConfig",
+    "LOHConfig",
     "save_counts_matrix",
     "process_vcf_to_rows",
     # mutations → matrix

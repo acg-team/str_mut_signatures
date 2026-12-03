@@ -88,6 +88,16 @@ def motif_base_class(motif: str | None) -> str | None:
     return "mixed"
 
 
+def _add_loh_counts(matrix: pd.DataFrame, loh_counts: pd.Series | None) -> pd.DataFrame:
+    if loh_counts is None:
+        return matrix
+
+    samples = matrix.index.union(loh_counts.index).rename("sample")
+    matrix = matrix.reindex(samples, fill_value=0)
+    matrix.insert(len(matrix.columns), "LOH", loh_counts.reindex(samples, fill_value=0))
+    return matrix.sort_index()
+
+
 def build_mutation_matrix(
     mutations_data: pd.DataFrame,
     *,
@@ -117,6 +127,10 @@ def build_mutation_matrix(
         - ``motif`` or ``RU`` (repeat unit sequence)
         - ``genotype_separator`` (``'|'``, ``'/'``, or missing)
 
+        The optional Boolean ``potential_loh`` column enables the ``LOH``
+        feature. Each marked record with usable repeat counts contributes
+        one potential LOH count in place of its ordinary repeat-length changes.
+
     ru_length : bool, default True
         If True, include the repeat-unit length as ``LEN{len(motif)}``
         in the feature key.
@@ -140,7 +154,7 @@ def build_mutation_matrix(
         normal allele repeat counts.
 
         - Phased genotypes: per-allele normal repeat count
-        - Unphased genotypes: sorts allele pairs and compares them element-wise
+        - Unphased genotypes: normal repeat count from the inferred allele pair
 
     change : bool, default True
         If True, include the tumor–normal repeat count change (delta) in
@@ -166,7 +180,8 @@ def build_mutation_matrix(
       Genotypes are treated as phased, producing two allele-level events
       per locus.
     - ``'/'`` or missing :
-      Genotypes are treated as unphased, sorts allele pairs and compares them element-wise
+      Match shared repeat counts one copy at a time, then pair any remaining
+      alleles in ascending order to infer repeat-length changes.
     """
     df = mutations_data.copy()
     motif_col = validate_mutations_data(df)
@@ -181,15 +196,23 @@ def build_mutation_matrix(
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
     df = df.dropna(subset=allele_cols).copy()
-    if df.empty:
+    if df.empty and "potential_loh" not in df.columns:
         return pd.DataFrame()
 
     for col in allele_cols:
         df[col] = df[col].astype(int)
 
+    loh_counts = None
+    if "potential_loh" in df.columns:
+        loh_mask = df["potential_loh"].astype(object).map(
+            lambda value: isinstance(value, (bool, np.bool_)) and bool(value)
+        ).astype(bool)
+        loh_counts = df.loc[loh_mask].groupby("sample", sort=True, observed=True).size()
+        df = df.loc[~loh_mask].copy()
+
     # Create phased mask once
     if "genotype_separator" in df.columns:
-        phased_mask = df["genotype_separator"].eq("|")
+        phased_mask = df["genotype_separator"].eq("|").fillna(False)
     else:
         phased_mask = pd.Series(False, index=df.index)
 
@@ -211,7 +234,7 @@ def build_mutation_matrix(
         df.loc[phased_idx, "ref_a"] = df.loc[phased_idx, "normal_allele_a"]
         df.loc[phased_idx, "ref_b"] = df.loc[phased_idx, "normal_allele_b"]
 
-    # --- Unphased rows: sort allele pairs before comparison ---
+    # --- Unphased rows: match shared lengths before inferring changes ---
     unphased_idx = df.index[~phased_mask]
     if len(unphased_idx) > 0:
         normal_pairs = np.sort(
@@ -222,6 +245,14 @@ def build_mutation_matrix(
             df.loc[unphased_idx, ["tumor_allele_a", "tumor_allele_b"]].to_numpy(),
             axis=1,
         )
+
+        # The two orders cover every diploid pairing. Maximizing exact matches
+        # pairs shared lengths one copy at a time. Keep sorted order on ties.
+        reversed_tumor_pairs = tumor_pairs[:, ::-1]
+        sorted_matches = (normal_pairs == tumor_pairs).sum(axis=1)
+        reversed_matches = (normal_pairs == reversed_tumor_pairs).sum(axis=1)
+        use_reversed = reversed_matches > sorted_matches
+        tumor_pairs[use_reversed] = reversed_tumor_pairs[use_reversed]
 
         df.loc[unphased_idx, "ref_a"] = normal_pairs[:, 0]
         df.loc[unphased_idx, "ref_b"] = normal_pairs[:, 1]
@@ -237,12 +268,13 @@ def build_mutation_matrix(
         df["event_a"] = df["change_a"].fillna(0).ne(0).astype(int)
         df["event_b"] = df["change_b"].fillna(0).ne(0).astype(int)
 
-        return (
+        mutation_counts = (
             df.assign(mutation_count=df["event_a"] + df["event_b"])
             .groupby("sample", sort=True)["mutation_count"]
             .sum()
             .to_frame()
         )
+        return _add_loh_counts(mutation_counts, loh_counts)
 
     # Build motif-derived components once
     motif = df[motif_col].astype("string").str.strip().str.upper()
@@ -294,9 +326,9 @@ def build_mutation_matrix(
 
     df_long = df_long.loc[keep].copy()
 
-    # If no valid features remain, return empty DataFrame
+    # An empty repeat-length matrix can still have LOH counts.
     if df_long.empty:
-        return pd.DataFrame()
+        return _add_loh_counts(pd.DataFrame(), loh_counts)
     # Build feature strings from enabled components
     parts = []
 
@@ -335,4 +367,4 @@ def build_mutation_matrix(
         .sort_index(axis=1)
     )
 
-    return mutation_counts
+    return _add_loh_counts(mutation_counts, loh_counts)

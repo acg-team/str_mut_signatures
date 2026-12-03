@@ -7,6 +7,7 @@ import re
 import pandas as pd
 import pytest
 
+from str_mut_signatures import QualityFilterConfig
 from str_mut_signatures.extract_tally.extract_mutations import parse_vcf_files
 from str_mut_signatures.extract_tally.tally import (
     build_mutation_matrix,
@@ -29,7 +30,8 @@ def mutations_df(vcf_dir):
     """
     Run parse_vcf_files on the prepared test VCFs.
     """
-    df = parse_vcf_files(vcf_dir, n_jobs=1)
+    config = QualityFilterConfig(filter_by_sample_quality=False, min_locus_callability=0)
+    df = parse_vcf_files(vcf_dir, n_jobs=1, quality_filter=config)
 
     assert isinstance(df, pd.DataFrame)
     assert not df.empty, "Parsed mutations DataFrame is empty; check test_input.zip content."
@@ -218,7 +220,7 @@ class TestBuildMutationMatrix:
         assert list(mat.columns) == ["LEN1_10_+1"]
         assert mat.loc["s1", "LEN1_10_+1"] == 1
 
-    def test_unphased_matrix_uses_sorted_pairing(self):
+    def test_unphased_matrix_matches_one_copy_of_homozygous_normal(self):
         """
         Unphased genotypes are compared after sorting allele pairs, not by summing.
 
@@ -251,6 +253,51 @@ class TestBuildMutationMatrix:
         assert list(mat.index) == ["s1"]
         assert list(mat.columns) == ["LEN1_10_+1"]
         assert mat.loc["s1", "LEN1_10_+1"] == 1
+
+    @pytest.mark.parametrize(
+        ("normal", "tumor", "separator", "options", "expected"),
+        [
+            pytest.param((13, 19), (12, 13), "/", {}, {"LEN1_19_-7": 1}, id="lower-shared"),
+            pytest.param((19, 13), (22, 19), "/", {}, {"LEN1_13_+9": 1}, id="upper-shared"),
+            pytest.param((13, 19), (12, 13), None, {}, {"LEN1_19_-7": 1}, id="missing-phase"),
+            pytest.param((13, 19), (13, 13), "/", {}, {"LEN1_19_-6": 1}, id="tumor-duplicate"),
+            pytest.param(
+                (19, 13), (22, 12), "/", {}, {"LEN1_13_-1": 1, "LEN1_19_+3": 1},
+                id="sorted-fallback",
+            ),
+            pytest.param(
+                (13, 19), (12, 13), "|", {}, {"LEN1_13_-1": 1, "LEN1_19_-6": 1},
+                id="phased-position",
+            ),
+            pytest.param(
+                (13, 19), (12, 13), "/", {"change": False}, {"LEN1_13": 1, "LEN1_19": 1},
+                id="without-change-label",
+            ),
+            pytest.param(
+                (13, 19), (12, 13), "/", {"ru_length": False, "ref_length": False, "change": False},
+                {"mutation_count": 1}, id="without-feature-labels",
+            ),
+        ],
+    )
+    def test_repeat_length_pairing_prefers_exact_matches(
+        self, normal, tumor, separator, options, expected
+    ):
+        mutations = pd.DataFrame(
+            {
+                "sample": ["s1"],
+                "normal_allele_a": [normal[0]],
+                "normal_allele_b": [normal[1]],
+                "tumor_allele_a": [tumor[0]],
+                "tumor_allele_b": [tumor[1]],
+                "motif": ["A"],
+                "genotype_separator": pd.Series([separator], dtype="string"),
+            }
+        )
+
+        matrix = build_mutation_matrix(mutations, **options)
+
+        assert list(matrix.index) == ["s1"]
+        assert matrix.loc["s1"].to_dict() == expected
 
     def test_unphased_matrix_does_not_collapse_to_total_sum(self):
         """
@@ -429,6 +476,75 @@ class TestBuildMutationMatrix:
         assert list(mat.index) == ["s1"]
         assert list(mat.columns) == ["LEN1_10"]
         assert mat.loc["s1", "LEN1_10"] == 2
+
+
+    @pytest.mark.parametrize(
+        ("options", "ordinary_feature", "ordinary_count"),
+        [
+            ({}, "LEN1_10_+1", 1),
+            ({"change": False}, "LEN1_10", 2),
+            ({"ru_length": False, "ref_length": False, "change": False}, "mutation_count", 1),
+        ],
+    )
+    def test_potential_loh_replaces_ordinary_features(self, options, ordinary_feature, ordinary_count):
+        mutations = pd.DataFrame(
+            {
+                "sample": ["loh_only", "loh_only", "ordinary"],
+                "normal_allele_a": ["10", "12", "10"],
+                "normal_allele_b": ["12", "10", "10"],
+                "tumor_allele_a": ["10", "12", "10"],
+                "tumor_allele_b": ["10", "12", "11"],
+                "motif": ["A", "A", "A"],
+                "genotype_separator": ["/", "|", "/"],
+                "potential_loh": [True, True, False],
+            }
+        )
+
+        matrix = build_mutation_matrix(mutations, **options)
+
+        assert matrix.to_dict() == {
+            ordinary_feature: {"loh_only": 0, "ordinary": ordinary_count},
+            "LOH": {"loh_only": 2, "ordinary": 0},
+        }
+
+    @pytest.mark.parametrize("marker", [False, pd.NA, "True"])
+    def test_potential_loh_column_with_no_marked_changes(self, marker):
+        mutations = pd.DataFrame(
+            {
+                "sample": ["sample"],
+                "normal_allele_a": ["10"],
+                "normal_allele_b": ["12"],
+                "tumor_allele_a": ["10"],
+                "tumor_allele_b": ["10"],
+                "motif": ["A"],
+                "potential_loh": [marker],
+            }
+        )
+
+        matrix = build_mutation_matrix(mutations)
+        ordinary = build_mutation_matrix(mutations.drop(columns="potential_loh"))
+
+        assert matrix["LOH"].tolist() == [0]
+        pd.testing.assert_frame_equal(matrix.drop(columns="LOH"), ordinary)
+
+    def test_potential_loh_only_matrix_preserves_sample(self):
+        mutations = pd.DataFrame(
+            {
+                "sample": ["loh_only", "unusable"],
+                "normal_allele_a": ["10", "10"],
+                "normal_allele_b": ["12", "12"],
+                "tumor_allele_a": ["10", "10"],
+                "tumor_allele_b": ["10", "."],
+                "motif": ["A", "A"],
+                "potential_loh": [True, True],
+            }
+        )
+
+        assert build_mutation_matrix(mutations).to_dict() == {"LOH": {"loh_only": 1}}
+
+        empty = build_mutation_matrix(mutations.iloc[:0])
+        assert empty.empty
+        assert empty.columns.tolist() == ["LOH"]
 
 
 class TestBuildMutationMatrixLarge:

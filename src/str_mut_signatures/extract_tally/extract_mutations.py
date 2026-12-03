@@ -1,14 +1,40 @@
 from __future__ import annotations
 
-import gzip
+import logging
 import os
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
 from trtools.utils.utils import GetCanonicalMotif
 
-from .validate import validate_vcf
+from .loh import (
+    add_nearby_snp_evidence,
+    is_snp_record,
+    loh_candidate_evidence,
+    potential_loh_lengths,
+)
+from .quality import GENOTYPE, QualityFilterConfig, check_genotype, check_sample_quality
+from .validate import open_maybe_gzip, parse_info, validate_vcf
+
+logger = logging.getLogger(__name__)
+
+MUTATION_COLUMNS = [
+    "sample",
+    "tmp_id",
+    "tumor_allele_a",
+    "tumor_allele_b",
+    "normal_allele_a",
+    "normal_allele_b",
+    "end",
+    "period",
+    "ref",
+    "motif",
+    "genotype_separator",
+]
 
 
 def normalize_motif(raw_motif: str | None) -> str:
@@ -47,15 +73,6 @@ def normalize_motif(raw_motif: str | None) -> str:
     return canonical
 
 
-def parse_info(info_field: str) -> dict:
-    info = {}
-    for item in info_field.split(";"):
-        if "=" in item:
-            key, val = item.split("=", 1)
-            info[key] = val
-    return info
-
-
 def parse_copy_number(cn_str: str):
     """
     Parse copy-number field (``REPCN`` / ``REPLEN``) into two alleles.
@@ -87,368 +104,348 @@ def parse_copy_number(cn_str: str):
         return ".", "."
 
 
-def open_maybe_gzip(path: str | Path):
-    path = str(path)
-    if path.endswith(".gz"):
-        return gzip.open(path, "rt")
-    return open(path)
+@dataclass
+class _VCFCalls:
+    mutations: list[dict] = field(default_factory=list)
+    callable_loci: set[str] = field(default_factory=set)
+    report: list[dict] = field(default_factory=list)
+    rejections: Counter[str] = field(default_factory=Counter)
+    records_seen: int = 0
+    records_rejected: int = 0
+
+    def reject(self, reasons: list[str]) -> None:
+        self.records_rejected += 1
+        self.rejections.update(reasons)
+
+
+def _read_vcf(path, *, quality_filter, collect_report):
+    validation = validate_vcf(path)
+    cn_field = validation.copy_number_field
+    if not validation.has_str_annotations or cn_field is None:
+        raise ValueError(
+            f"VCF '{path}' is missing required STR annotations "
+            "(INFO/RU, INFO/REF, and either FORMAT/REPCN or FORMAT/REPLEN). "
+            "Run 'strvcf_annotator' on your VCF (including cgpPindel output), "
+            "or use native STR output from GangSTR or conSTRain."
+        )
+    if not validation.has_paired_samples:
+        raise ValueError(
+            f"VCF '{path}' must contain at least two samples "
+            "(normal and tumor) after the FORMAT column."
+        )
+
+    loh_config = quality_filter.loh if quality_filter is not None else None
+    loh_candidates = []
+    filter_by_pass = quality_filter is not None and quality_filter.filter_by_pass
+    filter_by_perfect = quality_filter is not None and quality_filter.filter_by_perfect
+    check_quality = quality_filter is not None and quality_filter.filter_by_sample_quality
+    track_callability = collect_report or (
+        quality_filter is not None and quality_filter.min_locus_callability > 0
+    )
+    calls = _VCFCalls()
+    sample_name = path.name.replace(".vcf", "")
+    caller = "annotated" if validation.caller == "unknown" else validation.caller
+    allowed_filters = {"PASS"}
+    if caller in {"gangstr", "constrain"}:
+        allowed_filters.add(".")
+
+    with open_maybe_gzip(path) as vcf:
+        for line in vcf:
+            if line.startswith("#"):
+                continue
+            cols = line.split()
+            if not cols:
+                continue
+            if len(cols) < 8:
+                calls.records_seen += 1
+                calls.reject(["malformed_record"])
+                continue
+
+            info = parse_info(cols[7])
+            format_keys = cols[8].split(":") if len(cols) > 8 else []
+            if loh_config is not None and is_snp_record(
+                cols[3], cols[4], info, format_keys, cn_field
+            ):
+                continue
+            calls.records_seen += 1
+            locus = f"{cols[0]}_{cols[1]}"
+            reasons = []
+            if filter_by_pass and cols[6] not in allowed_filters:
+                reasons.append("failed_FILTER")
+            if filter_by_perfect and info.get("PERFECT") == "FALSE":
+                reasons.append("failed_PERFECT")
+            normal = dict(zip(format_keys, cols[9].split(":"))) if len(cols) > 9 else {}
+            tumor = dict(zip(format_keys, cols[10].split(":"))) if len(cols) > 10 else {}
+            if check_quality or loh_config is not None:
+                alleles = [cols[3]]
+                if cols[4] != ".":
+                    alleles.extend(cols[4].split(","))
+
+            if not check_quality:
+                normal_lengths = parse_copy_number(normal.get(cn_field, "."))
+                tumor_lengths = parse_copy_number(tumor.get(cn_field, "."))
+                phased = all(
+                    "|" in sample.get("GT", "") and GENOTYPE.fullmatch(sample["GT"])
+                    for sample in (normal, tumor)
+                )
+                separator = "|" if phased else "/"
+                for role, lengths in (("normal", normal_lengths), ("tumor", tumor_lengths)):
+                    if not all(length.isnumeric() for length in lengths):
+                        reasons.append(f"{role}:unusable_{cn_field}")
+                if loh_config is not None:
+                    normal_genotype = check_genotype(normal, alleles, cn_field, [])
+                    tumor_genotype = check_genotype(tumor, alleles, cn_field, [])
+            else:
+                normal_genotype, normal_reasons = check_sample_quality(
+                    normal, alleles, cn_field, caller, quality_filter
+                )
+                tumor_genotype, tumor_reasons = check_sample_quality(
+                    tumor, alleles, cn_field, caller, quality_filter
+                )
+                _, normal_sep, normal_lengths = normal_genotype
+                _, tumor_sep, tumor_lengths = tumor_genotype
+                for role, sample, sample_reasons in (
+                    ("normal", normal, normal_reasons),
+                    ("tumor", tumor, tumor_reasons),
+                ):
+                    if filter_by_pass and caller == "gangstr" and "FILTER" in format_keys:
+                        if sample.get("FILTER") in {None, "", "."}:
+                            sample_reasons.append("missing_FILTER")
+                        elif sample["FILTER"] != "PASS":
+                            sample_reasons.append("failed_FILTER")
+                    reasons.extend(f"{role}:{reason}" for reason in sample_reasons)
+                separator = "|" if normal_sep == tumor_sep == "|" else "/"
+
+            candidate_lengths = (
+                potential_loh_lengths(normal_genotype, tumor_genotype)
+                if loh_config is not None
+                else None
+            )
+            if collect_report:
+                report_row = {
+                    "sample": sample_name,
+                    "tmp_id": locus,
+                    "caller": caller,
+                    "eligible": not reasons,
+                    "reasons": ";".join(reasons),
+                }
+                if loh_config is not None:
+                    report_row["loh"] = None
+                if candidate_lengths is not None:
+                    candidate = loh_candidate_evidence(
+                        cols[0], cols[1], candidate_lengths, info, normal, tumor,
+                        normal_genotype, alleles,
+                    )
+                    loh_candidates.append(candidate)
+                    report_row["loh"] = candidate.report
+                calls.report.append(report_row)
+            if reasons:
+                calls.reject(reasons)
+                continue
+            if track_callability:
+                calls.callable_loci.add(locus)
+
+            if sorted(normal_lengths) == sorted(tumor_lengths):
+                continue
+            n_a, n_b = map(str, normal_lengths)
+            t_a, t_b = map(str, tumor_lengths)
+            mutation = {
+                "sample": sample_name,
+                "tmp_id": locus,
+                "tumor_allele_a": t_a,
+                "tumor_allele_b": t_b,
+                "normal_allele_a": n_a,
+                "normal_allele_b": n_b,
+                "end": info.get("END", ""),
+                "period": info.get("PERIOD", ""),
+                "ref": info.get("REF", ""),
+                "motif": normalize_motif(info.get("RU", "")),
+                "genotype_separator": separator,
+            }
+            if loh_config is not None:
+                mutation["potential_loh"] = candidate_lengths is not None
+            calls.mutations.append(mutation)
+    if loh_candidates:
+        add_nearby_snp_evidence(
+            path, loh_candidates, cn_field, loh_config.snp_window_bp, filter_by_pass
+        )
+    return calls
+
+
+def _fraction(count: int, total: int) -> float | None:
+    return count / total if total else None
+
+
+def _finalize_calls(outcomes, quality_filter, collect_report):
+    callable_pairs = Counter()
+    rejections = Counter()
+    mutations = []
+    report_rows = []
+    skipped_files = []
+    total_pairs = 0
+    records_seen = 0
+    records_rejected = 0
+    for result, error in outcomes:
+        if error is not None:
+            logger.warning("%s", error)
+            if collect_report:
+                skipped_files.append(error)
+            continue
+        callable_pairs.update(result.callable_loci)
+        mutations.extend(result.mutations)
+        total_pairs += 1
+        if collect_report:
+            rejections.update(result.rejections)
+            report_rows.extend(result.report)
+            records_seen += result.records_seen
+            records_rejected += result.records_rejected
+
+    cutoff = quality_filter.min_locus_callability if quality_filter is not None else 0
+    retained = mutations
+    callability_summary = None
+    if cutoff > 0:
+        passing_loci = {
+            locus for locus, count in callable_pairs.items() if count / total_pairs >= cutoff
+        }
+        retained = [row for row in mutations if row["tmp_id"] in passing_loci]
+        removed = len(mutations) - len(retained)
+        callability_summary = {
+            "minimum": cutoff,
+            "eligible_loci": len(callable_pairs),
+            "rejected_loci": len(callable_pairs) - len(passing_loci),
+            "eligible_mutation_records": len(mutations),
+            "rejected_mutation_records": removed,
+            "rejected_mutation_fraction": _fraction(removed, len(mutations)),
+        }
+
+    if not collect_report:
+        return retained, None
+
+    loh_totals = {"candidates": 0, "counted": 0}
+    for row in report_rows:
+        count = callable_pairs[row["tmp_id"]]
+        callability = count / total_pairs
+        locus_pass = callability >= cutoff
+        if row["eligible"] and not locus_pass:
+            row["reasons"] = "low_locus_callability"
+        row.update(
+            callable_pairs=count,
+            total_pairs=total_pairs,
+            callability=callability,
+            locus_pass=locus_pass,
+        )
+        loh = row.get("loh")
+        if loh is not None:
+            loh["counted_in_matrix"] = row["eligible"] and locus_pass
+            loh_totals["candidates"] += 1
+            loh_totals["counted"] += int(loh["counted_in_matrix"])
+
+    unchanged = records_seen - records_rejected - len(mutations)
+    report = {
+        "summary": {
+            "paired_vcfs": total_pairs,
+            "records_seen": records_seen,
+            "records_rejected": records_rejected,
+            "records_rejected_fraction": _fraction(records_rejected, records_seen),
+            "rejection_reasons": {
+                reason: {"count": count, "fraction": _fraction(count, records_seen)}
+                for reason, count in sorted(rejections.items())
+            },
+            "eligible_unchanged_records": unchanged,
+            "eligible_unchanged_fraction": _fraction(unchanged, records_seen),
+            "retained_mutation_records": len(retained),
+            "retained_mutation_fraction": _fraction(len(retained), records_seen),
+            "locus_callability": callability_summary,
+            "skipped_files": skipped_files,
+        },
+        "records": report_rows,
+    }
+    if quality_filter is not None and quality_filter.loh is not None:
+        report["summary"]["potential_loh"] = loh_totals
+    return retained, report
 
 
 def process_vcf_to_rows(
     path: str | Path,
     *,
-    filter_by_pass: bool = True,
-    filter_by_perfect: bool = True,
-):
+    quality_filter: QualityFilterConfig | None = None,
+    return_quality_report: bool = False,
+) -> list[dict] | tuple[list[dict], dict]:
+    """Extract tumor–normal STR changes from a single annotated VCF.
+
+    The first two sample columns are normal and tumor, in that order.
+    Pass a QualityFilterConfig to apply site, sample, and locus filters.
+    By default, extraction only requires usable repeat counts and a change.
+
+    With return_quality_report=True, return (mutation_rows, report).
+    The report contains aggregate counts and per-record diagnostics,
+    including unchanged calls. Callability is evaluated over this one pair.
+    With LOH counting enabled, mutation rows also carry potential_loh flags.
     """
-    Parse a single STR-annotated VCF into row dictionaries.
-
-    Supports:
-
-    - GangSTR: uses ``FORMAT/REPCN`` as copy number
-    - conSTRain: uses ``FORMAT/REPLEN`` as copy number
-    - VCF annotated with ``strvcf_annotator`` (``INFO/RU``, ``INFO/REF``, ``FORMAT/REPCN``)
-
-    Filtering options
-    -----------------
-    filter_by_pass
-        If ``True`` (default), keep only records with ``FILTER == "PASS"``.
-        If ``False``, ignore the ``FILTER`` field.
-    filter_by_perfect
-        If ``True`` (default), and ``INFO/PERFECT`` is present, keep only records
-        where ``PERFECT != "FALSE"`` (i.e. skip variants where ``PERFECT == "FALSE"``).
-        If ``False``, ignore the ``PERFECT`` flag completely.
-
-    Assumptions after validation
-    ----------------------------
-    - First sample column after ``FORMAT`` is NORMAL (index 9 in standard VCF).
-    - Second sample column after ``FORMAT`` is TUMOR (index 10).
-    - STR annotations are present in ``INFO`` / ``FORMAT``.
-
-    Parameters
-    ----------
-    path : str or pathlib.Path
-        Path to the STR-annotated VCF file.
-    filter_by_pass : bool, optional
-        Whether to keep only records with ``FILTER == "PASS"``.
-    filter_by_perfect : bool, optional
-        Whether to filter by ``INFO/PERFECT`` when present.
-
-    Returns
-    -------
-    list[dict]
-        List of dictionaries, one per parsed STR record.
-    """
-    path = Path(path)
-
-    # --- Validate VCF first ---
-    vres = validate_vcf(path)
-
-    if not vres.has_str_annotations:
-        raise ValueError(
-            f"VCF '{path}' is missing required STR annotations "
-            f"(INFO/RU, INFO/REF, and either FORMAT/REPCN or FORMAT/REPLEN). "
-            f"Annotate it with 'strvcf_annotator' or use a supported STR caller "
-            f"(GangSTR / conSTRain) before using str_mut_signatures."
-        )
-
-    if vres.copy_number_field is None:
-        # Should not happen if has_str_annotations is True, but keep it explicit
-        raise ValueError(
-            f"VCF '{path}' does not define a supported copy-number FORMAT field "
-            f"(expected REPCN for GangSTR or REPLEN for conSTRain)."
-        )
-
-    if not vres.has_paired_samples:
-        raise ValueError(
-            f"VCF '{path}' must contain at least two samples "
-            f"(normal and tumor) after the FORMAT column."
-        )
-
-    if vres.genotype_separator is None:
-        raise ValueError(
-            f"VCF '{path}' does not have a usable GT field in the first record "
-            f"(could not determine phased '|' vs unphased '/')."
-        )
-
-    cn_field = vres.copy_number_field  # "REPCN" or "REPLEN"
-    genotype_separator = vres.genotype_separator  # '|' or '/'
-
-    rows = []
-    filter_not_passed_count = 0
-    non_perfect_count = 0
-    written_variants = 0
-    equal_alleles_count = 0
-
-    # By convention: first = NORMAL, second = TUMOR
-    normal_idx = 9
-    tumor_idx = 10
-    # We are using filename as sample identifier
-    sample_name = path.name.replace(".vcf", "").replace(".vcf.gz", "")
-
-    header_cols = None
-    format_fields = None
-
-    with open_maybe_gzip(path) as f:
-        for line in f:
-            # Header with column names
-            if line.startswith("#CHROM"):
-                header_cols = line.strip().split()
-                if len(header_cols) < 11:
-                    raise ValueError(
-                        f"VCF '{path}' must have at least 2 samples (normal, tumor) "
-                        f"in the header after FORMAT."
-                    )
-                continue
-
-            # Other header lines
-            if line.startswith("#"):
-                continue
-
-            # Data line
-            cols = line.strip().split()
-            if len(cols) < 10:
-                # malformed, skip
-                continue
-
-            # FILTER == PASS (optional)
-            if filter_by_pass and cols[6] != "PASS":
-                filter_not_passed_count += 1
-                continue
-
-            info = parse_info(cols[7])
-
-            # PERFECT calls only (optional, only applies if PERFECT exists)
-            if filter_by_perfect and info.get("PERFECT", "") == "FALSE":
-                non_perfect_count += 1
-                continue
-
-            chrom = cols[0]
-            pos = cols[1]
-            tmp_id = f"{chrom}_{pos}"
-
-            end = info.get("END", "")
-            period = info.get("PERIOD", "")
-            ref = info.get("REF", "")
-            motif = info.get("RU", "")
-            motif = normalize_motif(motif)
-            # FORMAT & samples
-            format_fields = cols[8].split(":")
-
-            try:
-                normal_sample = cols[normal_idx]
-                tumor_sample = cols[tumor_idx]
-            except IndexError as err:
-                raise ValueError(
-                    f"VCF '{path}' does not contain expected normal/tumor sample "
-                    f"columns at indices 9 and 10."
-                ) from err
-            try:
-                cn_idx = format_fields.index(cn_field)
-            except ValueError:
-                continue
-            # parse NORMAL copy numbers
-            normal_values = normal_sample.split(":")
-            normal_cn = normal_values[cn_idx] if cn_idx < len(normal_values) else ".,."
-            n_a, n_b = parse_copy_number(normal_cn)
-
-            # parse TUMOR copy numbers
-            tumor_values = tumor_sample.split(":")
-            tumor_cn = tumor_values[cn_idx] if cn_idx < len(tumor_values) else ".,."
-            t_a, t_b = parse_copy_number(tumor_cn)
-
-            # Require numeric copy numbers for all alleles; otherwise skip variant
-            if not (n_a.isnumeric() and n_b.isnumeric() and t_a.isnumeric() and t_b.isnumeric()):
-                continue
-
-            same = sorted((t_a, t_b)) == sorted((n_a, n_b))
-            if same:
-                equal_alleles_count += 1
-                continue
-
-            written_variants += 1
-            rows.append(
-                {
-                    "sample": sample_name,
-                    "tmp_id": tmp_id,
-                    "tumor_allele_a": t_a,
-                    "tumor_allele_b": t_b,
-                    "normal_allele_a": n_a,
-                    "normal_allele_b": n_b,
-                    "end": end,
-                    "period": period,
-                    "ref": ref,
-                    "motif": motif,
-                    "genotype_separator": genotype_separator,
-                }
-            )
-
-    # Simple logging
-    if filter_by_pass:
-        denom = written_variants + filter_not_passed_count
-        if denom > 0:
-            pct = filter_not_passed_count / denom * 100
-            print(
-                f"{path.name}: skipped {filter_not_passed_count} "
-                f"({pct:.2f}%) variants due to FILTER != PASS"
-            )
-
-    if filter_by_perfect:
-        total_checked = written_variants + non_perfect_count
-        if total_checked > 0:
-            pct = non_perfect_count / total_checked * 100
-            print(
-                f"{path.name}: skipped {non_perfect_count} "
-                f"({pct:.2f}%) variants due to PERFECT == FALSE"
-            )
-    denom = written_variants + equal_alleles_count
-    if denom > 0:
-        print(
-            f"{path.name}: skipped {equal_alleles_count} "
-            f"({equal_alleles_count / denom * 100:.2f}%) due to tumor == normal alleles"
-        )
-    print("\n")
-    return rows
+    result = _read_vcf(
+        Path(path), quality_filter=quality_filter, collect_report=return_quality_report
+    )
+    rows, report = _finalize_calls([(result, None)], quality_filter, return_quality_report)
+    return (rows, report) if return_quality_report else rows
 
 
-def process_single_vcf_file(args) -> tuple[list[dict], str | None]:
-    """
-    Worker helper for multiprocessing.
-
-    Returns
-    -------
-    tuple[list[dict], str | None]
-        (rows, error_message)
-    """
-    file, filter_by_pass, filter_by_perfect = args
-
+def _read_vcf_worker(path, **kwargs):
     try:
-        rows = process_vcf_to_rows(
-            file, filter_by_pass=filter_by_pass, filter_by_perfect=filter_by_perfect
-        )
-        return rows, None
-    except Exception as e:
-        return [], f"Skipping {file.name} due to error: {e}"
+        return _read_vcf(path, **kwargs), None
+    except (OSError, EOFError, ValueError) as exc:
+        return None, f"Skipping {path.name} due to error: {exc}"
 
 
 def parse_vcf_files(
     input_dir: str | Path,
     *,
-    filter_by_pass: bool = True,
-    filter_by_perfect: bool = True,
     n_jobs: int | None = None,
-) -> pd.DataFrame:
+    quality_filter: QualityFilterConfig | None = None,
+    return_quality_report: bool = False,
+) -> pd.DataFrame | tuple[pd.DataFrame, dict]:
+    """Extract tumor–normal STR changes from paired VCFs in a directory.
+
+    Each successfully parsed .vcf or .vcf.gz contributes one pair to the
+    callability denominator. Eligible unchanged calls count toward the
+    numerator, and absent records contribute only to the denominator.
+    Unreadable or invalid files are skipped with a warning.
+
+    Optional filtering is disabled unless a QualityFilterConfig is supplied.
+    With return_quality_report=True, return (mutations, report).
+    The report contains aggregate counts and per-record diagnostics,
+    including eligibility, rejection reasons, and cohort callability.
+    With LOH counting enabled, the mutation table includes a potential_loh column.
+    Set n_jobs to 1 for sequential processing. The default uses CPU count.
     """
-    Process all VCF (``.vcf`` / ``.vcf.gz``) files in a directory into a DataFrame.
-
-    Supports GangSTR and conSTRain STR-annotated VCFs, as well as VCFs annotated
-    with ``strvcf_annotator``.
-
-    If a file causes an error, it is skipped and a message is printed.
-
-    Parameters
-    ----------
-    input_dir : str or pathlib.Path
-        Directory containing ``.vcf`` or ``.vcf.gz`` files.
-    filter_by_pass : bool, optional
-        If ``True``, keep only records with ``FILTER == "PASS"``.
-    filter_by_perfect : bool, optional
-        If ``True``, keep only records with ``INFO/PERFECT != "FALSE"`` when present.
-    n_jobs : int or None, optional
-        Number of parallel worker processes to use for parsing files.
-
-        - If ``None`` (default), uses all available CPU cores.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Parsed STR records concatenated across all input files.
-
-        Columns:
-
-        - ``sample``
-        - ``tmp_id``
-        - ``tumor_allele_a``
-        - ``tumor_allele_b``
-        - ``normal_allele_a``
-        - ``normal_allele_b``
-        - ``end``
-        - ``period``
-        - ``ref``
-        - ``motif``
-        - ``genotype_separator``
-    """
-    input_dir = Path(input_dir)
-    all_rows: list[dict] = []
     files = sorted(
-        file
-        for file in input_dir.iterdir()
-        if file.name.endswith(".vcf") or file.name.endswith(".vcf.gz")
+        path
+        for path in Path(input_dir).iterdir()
+        if path.is_file() and path.name.endswith((".vcf", ".vcf.gz"))
     )
-
-    columns = [
-        "sample",
-        "tmp_id",
-        "tumor_allele_a",
-        "tumor_allele_b",
-        "normal_allele_a",
-        "normal_allele_b",
-        "end",
-        "period",
-        "ref",
-        "motif",
-        "genotype_separator",
-    ]
-    if not files:
-        return pd.DataFrame(columns=columns)
     if n_jobs is None:
         n_jobs = os.cpu_count() or 1
+    if files and n_jobs < 1:
+        raise ValueError("n_jobs must be a positive integer.")
 
-    all_rows: list[dict] = []
+    read_file = partial(
+        _read_vcf_worker,
+        quality_filter=quality_filter,
+        collect_report=return_quality_report,
+    )
 
-    # Sequential mode for debugging or tiny inputs
-    if n_jobs == 1:
-        for file in files:
-            print(f"Processing {file.name}...")
-            rows, error = process_single_vcf_file((file, filter_by_pass, filter_by_perfect))
-            if error is not None:
-                print(error)
-                continue
-            all_rows.extend(rows)
-
+    if n_jobs == 1 or len(files) <= 1:
+        outcomes = map(read_file, files)
+        rows, report = _finalize_calls(outcomes, quality_filter, return_quality_report)
     else:
-        with ProcessPoolExecutor(max_workers=n_jobs) as executor:
-            futures = {
-                executor.submit(
-                    process_single_vcf_file,
-                    (
-                        file,
-                        filter_by_pass,
-                        filter_by_perfect
-                    ),
-                ): file
-                for file in files
-            }
-
-            for future in as_completed(futures):
-                file = futures[future]
-                print(f"Finished {file.name}")
-                try:
-                    rows, error = future.result()
-                except Exception as e:
-                    print(f"Skipping {file.name} due to executor error: {e}")
-                    continue
-
-                if error is not None:
-                    print(error)
-                    continue
-
-                all_rows.extend(rows)
-
-    if not all_rows:
-        return pd.DataFrame(columns=columns)
-
-    return pd.DataFrame(all_rows, columns=columns)
+        with ProcessPoolExecutor(max_workers=min(n_jobs, len(files))) as executor:
+            outcomes = executor.map(read_file, files)
+            rows, report = _finalize_calls(outcomes, quality_filter, return_quality_report)
+    mutations = pd.DataFrame(rows, columns=MUTATION_COLUMNS)
+    if quality_filter is not None and quality_filter.loh is not None:
+        mutations["potential_loh"] = pd.Series(
+            (row["potential_loh"] for row in rows), index=mutations.index, dtype=bool
+        )
+    return (mutations, report) if return_quality_report else mutations
 
 
 def save_counts_matrix(mutations_data: pd.DataFrame, output_csv: str | Path):
