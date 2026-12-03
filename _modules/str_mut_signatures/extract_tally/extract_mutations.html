@@ -72,19 +72,45 @@
   <h1>Source code for str_mut_signatures.extract_tally.extract_mutations</h1><div class="highlight"><pre>
 <span></span><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">gzip</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProcessPoolExecutor</span><span class="p">,</span> <span class="n">as_completed</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProcessPoolExecutor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">trtools.utils.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">GetCanonicalMotif</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">.validate</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_vcf</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.loh</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">add_nearby_snp_evidence</span><span class="p">,</span>
+    <span class="n">is_snp_record</span><span class="p">,</span>
+    <span class="n">loh_candidate_evidence</span><span class="p">,</span>
+    <span class="n">potential_loh_lengths</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.quality</span><span class="w"> </span><span class="kn">import</span> <span class="n">GENOTYPE</span><span class="p">,</span> <span class="n">QualityFilterConfig</span><span class="p">,</span> <span class="n">check_genotype</span><span class="p">,</span> <span class="n">check_sample_quality</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.validate</span><span class="w"> </span><span class="kn">import</span> <span class="n">open_maybe_gzip</span><span class="p">,</span> <span class="n">parse_info</span><span class="p">,</span> <span class="n">validate_vcf</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="n">MUTATION_COLUMNS</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"sample"</span><span class="p">,</span>
+    <span class="s2">"tmp_id"</span><span class="p">,</span>
+    <span class="s2">"tumor_allele_a"</span><span class="p">,</span>
+    <span class="s2">"tumor_allele_b"</span><span class="p">,</span>
+    <span class="s2">"normal_allele_a"</span><span class="p">,</span>
+    <span class="s2">"normal_allele_b"</span><span class="p">,</span>
+    <span class="s2">"end"</span><span class="p">,</span>
+    <span class="s2">"period"</span><span class="p">,</span>
+    <span class="s2">"ref"</span><span class="p">,</span>
+    <span class="s2">"motif"</span><span class="p">,</span>
+    <span class="s2">"genotype_separator"</span><span class="p">,</span>
+<span class="p">]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">normalize_motif</span><span class="p">(</span><span class="n">raw_motif</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Normalize motif string.</span>
 
 <span class="sd">    Normalization steps:</span>
@@ -104,66 +130,311 @@
 <span class="sd">    -------</span>
 <span class="sd">    str</span>
 <span class="sd">        Normalized canonical motif, or an empty string if invalid.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="k">if</span> <span class="n">raw_motif</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">pd</span><span class="o">.</span><span class="n">isna</span><span class="p">(</span><span class="n">raw_motif</span><span class="p">):</span>
-        <span class="k">return</span> <span class="s2">&quot;&quot;</span>
+        <span class="k">return</span> <span class="s2">""</span>
 
     <span class="c1"># Uppercase and keep only letters (A–Z)</span>
-    <span class="n">cleaned</span> <span class="o">=</span> <span class="s2">&quot;&quot;</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ch</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">raw_motif</span><span class="p">)</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="k">if</span> <span class="n">ch</span><span class="o">.</span><span class="n">isalpha</span><span class="p">())</span>
+    <span class="n">cleaned</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ch</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">raw_motif</span><span class="p">)</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="k">if</span> <span class="n">ch</span><span class="o">.</span><span class="n">isalpha</span><span class="p">())</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="n">cleaned</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">&quot;&quot;</span>
+        <span class="k">return</span> <span class="s2">""</span>
 
     <span class="c1"># Canonical motif</span>
     <span class="n">canonical</span> <span class="o">=</span> <span class="n">GetCanonicalMotif</span><span class="p">(</span><span class="n">cleaned</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">canonical</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">parse_info</span><span class="p">(</span><span class="n">info_field</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-    <span class="n">info</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">info_field</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;;&quot;</span><span class="p">):</span>
-        <span class="k">if</span> <span class="s2">&quot;=&quot;</span> <span class="ow">in</span> <span class="n">item</span><span class="p">:</span>
-            <span class="n">key</span><span class="p">,</span> <span class="n">val</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;=&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
-            <span class="n">info</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">val</span>
-    <span class="k">return</span> <span class="n">info</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">parse_copy_number</span><span class="p">(</span><span class="n">cn_str</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Parse copy-number field (``REPCN`` / ``REPLEN``) into two alleles.</span>
 
-<span class="sd">    The input is expected to be a comma-separated string, e.g. ``&quot;10,11&quot;``.</span>
+<span class="sd">    The input is expected to be a comma-separated string, e.g. ``"10,11"``.</span>
 
 <span class="sd">    Rules:</span>
 
 <span class="sd">    - If a single value is provided, it is treated as homozygous (``a == b``).</span>
 <span class="sd">    - If two values are provided, they are returned as-is.</span>
-<span class="sd">    - If more than two values are provided, returns ``(&quot;.&quot;, &quot;.&quot;)`` (caller can skip).</span>
+<span class="sd">    - If more than two values are provided, returns ``(".", ".")`` (caller can skip).</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    cn_str : str</span>
-<span class="sd">        Copy-number string to parse (e.g. ``&quot;10,11&quot;``).</span>
+<span class="sd">        Copy-number string to parse (e.g. ``"10,11"``).</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    tuple[str, str]</span>
 <span class="sd">        Two allele values as strings.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-    <span class="n">parts</span> <span class="o">=</span> <span class="n">cn_str</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;,&quot;</span><span class="p">)</span>
+<span class="sd">    """</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="n">cn_str</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
     <span class="k">elif</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">&quot;.&quot;</span><span class="p">,</span> <span class="s2">&quot;.&quot;</span>
+        <span class="k">return</span> <span class="s2">"."</span><span class="p">,</span> <span class="s2">"."</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">open_maybe_gzip</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">):</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.gz&quot;</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">gzip</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">&quot;rt&quot;</span><span class="p">)</span>
-    <span class="k">return</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_VCFCalls</span><span class="p">:</span>
+    <span class="n">mutations</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">callable_loci</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">set</span><span class="p">)</span>
+    <span class="n">report</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">rejections</span><span class="p">:</span> <span class="n">Counter</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">Counter</span><span class="p">)</span>
+    <span class="n">records_seen</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">records_rejected</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">reject</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reasons</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">records_rejected</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">rejections</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">reasons</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_vcf</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">quality_filter</span><span class="p">,</span> <span class="n">collect_report</span><span class="p">):</span>
+    <span class="n">validation</span> <span class="o">=</span> <span class="n">validate_vcf</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="n">cn_field</span> <span class="o">=</span> <span class="n">validation</span><span class="o">.</span><span class="n">copy_number_field</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">validation</span><span class="o">.</span><span class="n">has_str_annotations</span> <span class="ow">or</span> <span class="n">cn_field</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"VCF '</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">' is missing required STR annotations "</span>
+            <span class="s2">"(INFO/RU, INFO/REF, and either FORMAT/REPCN or FORMAT/REPLEN). "</span>
+            <span class="s2">"Run 'strvcf_annotator' on your VCF (including cgpPindel output), "</span>
+            <span class="s2">"or use native STR output from GangSTR or conSTRain."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">validation</span><span class="o">.</span><span class="n">has_paired_samples</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"VCF '</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">' must contain at least two samples "</span>
+            <span class="s2">"(normal and tumor) after the FORMAT column."</span>
+        <span class="p">)</span>
+
+    <span class="n">loh_config</span> <span class="o">=</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">loh</span> <span class="k">if</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">loh_candidates</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">filter_by_pass</span> <span class="o">=</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">filter_by_pass</span>
+    <span class="n">filter_by_perfect</span> <span class="o">=</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">filter_by_perfect</span>
+    <span class="n">check_quality</span> <span class="o">=</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">filter_by_sample_quality</span>
+    <span class="n">track_callability</span> <span class="o">=</span> <span class="n">collect_report</span> <span class="ow">or</span> <span class="p">(</span>
+        <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">min_locus_callability</span> <span class="o">&gt;</span> <span class="mi">0</span>
+    <span class="p">)</span>
+    <span class="n">calls</span> <span class="o">=</span> <span class="n">_VCFCalls</span><span class="p">()</span>
+    <span class="n">sample_name</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">".vcf"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">caller</span> <span class="o">=</span> <span class="s2">"annotated"</span> <span class="k">if</span> <span class="n">validation</span><span class="o">.</span><span class="n">caller</span> <span class="o">==</span> <span class="s2">"unknown"</span> <span class="k">else</span> <span class="n">validation</span><span class="o">.</span><span class="n">caller</span>
+    <span class="n">allowed_filters</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"PASS"</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">caller</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"gangstr"</span><span class="p">,</span> <span class="s2">"constrain"</span><span class="p">}:</span>
+        <span class="n">allowed_filters</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+
+    <span class="k">with</span> <span class="n">open_maybe_gzip</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">as</span> <span class="n">vcf</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">vcf</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">cols</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">cols</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">8</span><span class="p">:</span>
+                <span class="n">calls</span><span class="o">.</span><span class="n">records_seen</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="n">calls</span><span class="o">.</span><span class="n">reject</span><span class="p">([</span><span class="s2">"malformed_record"</span><span class="p">])</span>
+                <span class="k">continue</span>
+
+            <span class="n">info</span> <span class="o">=</span> <span class="n">parse_info</span><span class="p">(</span><span class="n">cols</span><span class="p">[</span><span class="mi">7</span><span class="p">])</span>
+            <span class="n">format_keys</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="mi">8</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">8</span> <span class="k">else</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">loh_config</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">is_snp_record</span><span class="p">(</span>
+                <span class="n">cols</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">cols</span><span class="p">[</span><span class="mi">4</span><span class="p">],</span> <span class="n">info</span><span class="p">,</span> <span class="n">format_keys</span><span class="p">,</span> <span class="n">cn_field</span>
+            <span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">calls</span><span class="o">.</span><span class="n">records_seen</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="n">locus</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">cols</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">cols</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">reasons</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">filter_by_pass</span> <span class="ow">and</span> <span class="n">cols</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">allowed_filters</span><span class="p">:</span>
+                <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"failed_FILTER"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">filter_by_perfect</span> <span class="ow">and</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PERFECT"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"FALSE"</span><span class="p">:</span>
+                <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"failed_PERFECT"</span><span class="p">)</span>
+            <span class="n">normal</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">format_keys</span><span class="p">,</span> <span class="n">cols</span><span class="p">[</span><span class="mi">9</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)))</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">9</span> <span class="k">else</span> <span class="p">{}</span>
+            <span class="n">tumor</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">format_keys</span><span class="p">,</span> <span class="n">cols</span><span class="p">[</span><span class="mi">10</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)))</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">10</span> <span class="k">else</span> <span class="p">{}</span>
+            <span class="k">if</span> <span class="n">check_quality</span> <span class="ow">or</span> <span class="n">loh_config</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">alleles</span> <span class="o">=</span> <span class="p">[</span><span class="n">cols</span><span class="p">[</span><span class="mi">3</span><span class="p">]]</span>
+                <span class="k">if</span> <span class="n">cols</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"."</span><span class="p">:</span>
+                    <span class="n">alleles</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">cols</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">))</span>
+
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">check_quality</span><span class="p">:</span>
+                <span class="n">normal_lengths</span> <span class="o">=</span> <span class="n">parse_copy_number</span><span class="p">(</span><span class="n">normal</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cn_field</span><span class="p">,</span> <span class="s2">"."</span><span class="p">))</span>
+                <span class="n">tumor_lengths</span> <span class="o">=</span> <span class="n">parse_copy_number</span><span class="p">(</span><span class="n">tumor</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">cn_field</span><span class="p">,</span> <span class="s2">"."</span><span class="p">))</span>
+                <span class="n">phased</span> <span class="o">=</span> <span class="nb">all</span><span class="p">(</span>
+                    <span class="s2">"|"</span> <span class="ow">in</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">and</span> <span class="n">GENOTYPE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">sample</span><span class="p">[</span><span class="s2">"GT"</span><span class="p">])</span>
+                    <span class="k">for</span> <span class="n">sample</span> <span class="ow">in</span> <span class="p">(</span><span class="n">normal</span><span class="p">,</span> <span class="n">tumor</span><span class="p">)</span>
+                <span class="p">)</span>
+                <span class="n">separator</span> <span class="o">=</span> <span class="s2">"|"</span> <span class="k">if</span> <span class="n">phased</span> <span class="k">else</span> <span class="s2">"/"</span>
+                <span class="k">for</span> <span class="n">role</span><span class="p">,</span> <span class="n">lengths</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"normal"</span><span class="p">,</span> <span class="n">normal_lengths</span><span class="p">),</span> <span class="p">(</span><span class="s2">"tumor"</span><span class="p">,</span> <span class="n">tumor_lengths</span><span class="p">)):</span>
+                    <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">length</span><span class="o">.</span><span class="n">isnumeric</span><span class="p">()</span> <span class="k">for</span> <span class="n">length</span> <span class="ow">in</span> <span class="n">lengths</span><span class="p">):</span>
+                        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2">:unusable_</span><span class="si">{</span><span class="n">cn_field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">loh_config</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">normal_genotype</span> <span class="o">=</span> <span class="n">check_genotype</span><span class="p">(</span><span class="n">normal</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">cn_field</span><span class="p">,</span> <span class="p">[])</span>
+                    <span class="n">tumor_genotype</span> <span class="o">=</span> <span class="n">check_genotype</span><span class="p">(</span><span class="n">tumor</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">cn_field</span><span class="p">,</span> <span class="p">[])</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">normal_genotype</span><span class="p">,</span> <span class="n">normal_reasons</span> <span class="o">=</span> <span class="n">check_sample_quality</span><span class="p">(</span>
+                    <span class="n">normal</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">cn_field</span><span class="p">,</span> <span class="n">caller</span><span class="p">,</span> <span class="n">quality_filter</span>
+                <span class="p">)</span>
+                <span class="n">tumor_genotype</span><span class="p">,</span> <span class="n">tumor_reasons</span> <span class="o">=</span> <span class="n">check_sample_quality</span><span class="p">(</span>
+                    <span class="n">tumor</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">cn_field</span><span class="p">,</span> <span class="n">caller</span><span class="p">,</span> <span class="n">quality_filter</span>
+                <span class="p">)</span>
+                <span class="n">_</span><span class="p">,</span> <span class="n">normal_sep</span><span class="p">,</span> <span class="n">normal_lengths</span> <span class="o">=</span> <span class="n">normal_genotype</span>
+                <span class="n">_</span><span class="p">,</span> <span class="n">tumor_sep</span><span class="p">,</span> <span class="n">tumor_lengths</span> <span class="o">=</span> <span class="n">tumor_genotype</span>
+                <span class="k">for</span> <span class="n">role</span><span class="p">,</span> <span class="n">sample</span><span class="p">,</span> <span class="n">sample_reasons</span> <span class="ow">in</span> <span class="p">(</span>
+                    <span class="p">(</span><span class="s2">"normal"</span><span class="p">,</span> <span class="n">normal</span><span class="p">,</span> <span class="n">normal_reasons</span><span class="p">),</span>
+                    <span class="p">(</span><span class="s2">"tumor"</span><span class="p">,</span> <span class="n">tumor</span><span class="p">,</span> <span class="n">tumor_reasons</span><span class="p">),</span>
+                <span class="p">):</span>
+                    <span class="k">if</span> <span class="n">filter_by_pass</span> <span class="ow">and</span> <span class="n">caller</span> <span class="o">==</span> <span class="s2">"gangstr"</span> <span class="ow">and</span> <span class="s2">"FILTER"</span> <span class="ow">in</span> <span class="n">format_keys</span><span class="p">:</span>
+                        <span class="k">if</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"FILTER"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">{</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="s2">"."</span><span class="p">}:</span>
+                            <span class="n">sample_reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"missing_FILTER"</span><span class="p">)</span>
+                        <span class="k">elif</span> <span class="n">sample</span><span class="p">[</span><span class="s2">"FILTER"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"PASS"</span><span class="p">:</span>
+                            <span class="n">sample_reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"failed_FILTER"</span><span class="p">)</span>
+                    <span class="n">reasons</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">reason</span> <span class="ow">in</span> <span class="n">sample_reasons</span><span class="p">)</span>
+                <span class="n">separator</span> <span class="o">=</span> <span class="s2">"|"</span> <span class="k">if</span> <span class="n">normal_sep</span> <span class="o">==</span> <span class="n">tumor_sep</span> <span class="o">==</span> <span class="s2">"|"</span> <span class="k">else</span> <span class="s2">"/"</span>
+
+            <span class="n">candidate_lengths</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="n">potential_loh_lengths</span><span class="p">(</span><span class="n">normal_genotype</span><span class="p">,</span> <span class="n">tumor_genotype</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">loh_config</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="k">else</span> <span class="kc">None</span>
+            <span class="p">)</span>
+            <span class="k">if</span> <span class="n">collect_report</span><span class="p">:</span>
+                <span class="n">report_row</span> <span class="o">=</span> <span class="p">{</span>
+                    <span class="s2">"sample"</span><span class="p">:</span> <span class="n">sample_name</span><span class="p">,</span>
+                    <span class="s2">"tmp_id"</span><span class="p">:</span> <span class="n">locus</span><span class="p">,</span>
+                    <span class="s2">"caller"</span><span class="p">:</span> <span class="n">caller</span><span class="p">,</span>
+                    <span class="s2">"eligible"</span><span class="p">:</span> <span class="ow">not</span> <span class="n">reasons</span><span class="p">,</span>
+                    <span class="s2">"reasons"</span><span class="p">:</span> <span class="s2">";"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">reasons</span><span class="p">),</span>
+                <span class="p">}</span>
+                <span class="k">if</span> <span class="n">loh_config</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">report_row</span><span class="p">[</span><span class="s2">"loh"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+                <span class="k">if</span> <span class="n">candidate_lengths</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">candidate</span> <span class="o">=</span> <span class="n">loh_candidate_evidence</span><span class="p">(</span>
+                        <span class="n">cols</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">cols</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">candidate_lengths</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">normal</span><span class="p">,</span> <span class="n">tumor</span><span class="p">,</span>
+                        <span class="n">normal_genotype</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="n">loh_candidates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">candidate</span><span class="p">)</span>
+                    <span class="n">report_row</span><span class="p">[</span><span class="s2">"loh"</span><span class="p">]</span> <span class="o">=</span> <span class="n">candidate</span><span class="o">.</span><span class="n">report</span>
+                <span class="n">calls</span><span class="o">.</span><span class="n">report</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">report_row</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">reasons</span><span class="p">:</span>
+                <span class="n">calls</span><span class="o">.</span><span class="n">reject</span><span class="p">(</span><span class="n">reasons</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">track_callability</span><span class="p">:</span>
+                <span class="n">calls</span><span class="o">.</span><span class="n">callable_loci</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">locus</span><span class="p">)</span>
+
+            <span class="k">if</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">normal_lengths</span><span class="p">)</span> <span class="o">==</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">tumor_lengths</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">n_a</span><span class="p">,</span> <span class="n">n_b</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">normal_lengths</span><span class="p">)</span>
+            <span class="n">t_a</span><span class="p">,</span> <span class="n">t_b</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">tumor_lengths</span><span class="p">)</span>
+            <span class="n">mutation</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="s2">"sample"</span><span class="p">:</span> <span class="n">sample_name</span><span class="p">,</span>
+                <span class="s2">"tmp_id"</span><span class="p">:</span> <span class="n">locus</span><span class="p">,</span>
+                <span class="s2">"tumor_allele_a"</span><span class="p">:</span> <span class="n">t_a</span><span class="p">,</span>
+                <span class="s2">"tumor_allele_b"</span><span class="p">:</span> <span class="n">t_b</span><span class="p">,</span>
+                <span class="s2">"normal_allele_a"</span><span class="p">:</span> <span class="n">n_a</span><span class="p">,</span>
+                <span class="s2">"normal_allele_b"</span><span class="p">:</span> <span class="n">n_b</span><span class="p">,</span>
+                <span class="s2">"end"</span><span class="p">:</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"END"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="s2">"period"</span><span class="p">:</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PERIOD"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="s2">"ref"</span><span class="p">:</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"REF"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="s2">"motif"</span><span class="p">:</span> <span class="n">normalize_motif</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"RU"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
+                <span class="s2">"genotype_separator"</span><span class="p">:</span> <span class="n">separator</span><span class="p">,</span>
+            <span class="p">}</span>
+            <span class="k">if</span> <span class="n">loh_config</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">mutation</span><span class="p">[</span><span class="s2">"potential_loh"</span><span class="p">]</span> <span class="o">=</span> <span class="n">candidate_lengths</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="n">calls</span><span class="o">.</span><span class="n">mutations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">mutation</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">loh_candidates</span><span class="p">:</span>
+        <span class="n">add_nearby_snp_evidence</span><span class="p">(</span>
+            <span class="n">path</span><span class="p">,</span> <span class="n">loh_candidates</span><span class="p">,</span> <span class="n">cn_field</span><span class="p">,</span> <span class="n">loh_config</span><span class="o">.</span><span class="n">snp_window_bp</span><span class="p">,</span> <span class="n">filter_by_pass</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">calls</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_fraction</span><span class="p">(</span><span class="n">count</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">total</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">count</span> <span class="o">/</span> <span class="n">total</span> <span class="k">if</span> <span class="n">total</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_finalize_calls</span><span class="p">(</span><span class="n">outcomes</span><span class="p">,</span> <span class="n">quality_filter</span><span class="p">,</span> <span class="n">collect_report</span><span class="p">):</span>
+    <span class="n">callable_pairs</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">()</span>
+    <span class="n">rejections</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">()</span>
+    <span class="n">mutations</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">report_rows</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">skipped_files</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">total_pairs</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">records_seen</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">records_rejected</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">result</span><span class="p">,</span> <span class="n">error</span> <span class="ow">in</span> <span class="n">outcomes</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">error</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">collect_report</span><span class="p">:</span>
+                <span class="n">skipped_files</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+            <span class="k">continue</span>
+        <span class="n">callable_pairs</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">callable_loci</span><span class="p">)</span>
+        <span class="n">mutations</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">mutations</span><span class="p">)</span>
+        <span class="n">total_pairs</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">if</span> <span class="n">collect_report</span><span class="p">:</span>
+            <span class="n">rejections</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">rejections</span><span class="p">)</span>
+            <span class="n">report_rows</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">report</span><span class="p">)</span>
+            <span class="n">records_seen</span> <span class="o">+=</span> <span class="n">result</span><span class="o">.</span><span class="n">records_seen</span>
+            <span class="n">records_rejected</span> <span class="o">+=</span> <span class="n">result</span><span class="o">.</span><span class="n">records_rejected</span>
+
+    <span class="n">cutoff</span> <span class="o">=</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">min_locus_callability</span> <span class="k">if</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>
+    <span class="n">retained</span> <span class="o">=</span> <span class="n">mutations</span>
+    <span class="n">callability_summary</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">cutoff</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">passing_loci</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">locus</span> <span class="k">for</span> <span class="n">locus</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">callable_pairs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">count</span> <span class="o">/</span> <span class="n">total_pairs</span> <span class="o">&gt;=</span> <span class="n">cutoff</span>
+        <span class="p">}</span>
+        <span class="n">retained</span> <span class="o">=</span> <span class="p">[</span><span class="n">row</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">mutations</span> <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"tmp_id"</span><span class="p">]</span> <span class="ow">in</span> <span class="n">passing_loci</span><span class="p">]</span>
+        <span class="n">removed</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">mutations</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">retained</span><span class="p">)</span>
+        <span class="n">callability_summary</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"minimum"</span><span class="p">:</span> <span class="n">cutoff</span><span class="p">,</span>
+            <span class="s2">"eligible_loci"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">callable_pairs</span><span class="p">),</span>
+            <span class="s2">"rejected_loci"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">callable_pairs</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">passing_loci</span><span class="p">),</span>
+            <span class="s2">"eligible_mutation_records"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">mutations</span><span class="p">),</span>
+            <span class="s2">"rejected_mutation_records"</span><span class="p">:</span> <span class="n">removed</span><span class="p">,</span>
+            <span class="s2">"rejected_mutation_fraction"</span><span class="p">:</span> <span class="n">_fraction</span><span class="p">(</span><span class="n">removed</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">mutations</span><span class="p">)),</span>
+        <span class="p">}</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">collect_report</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">retained</span><span class="p">,</span> <span class="kc">None</span>
+
+    <span class="n">loh_totals</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"candidates"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"counted"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">report_rows</span><span class="p">:</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="n">callable_pairs</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">"tmp_id"</span><span class="p">]]</span>
+        <span class="n">callability</span> <span class="o">=</span> <span class="n">count</span> <span class="o">/</span> <span class="n">total_pairs</span>
+        <span class="n">locus_pass</span> <span class="o">=</span> <span class="n">callability</span> <span class="o">&gt;=</span> <span class="n">cutoff</span>
+        <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"eligible"</span><span class="p">]</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">locus_pass</span><span class="p">:</span>
+            <span class="n">row</span><span class="p">[</span><span class="s2">"reasons"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"low_locus_callability"</span>
+        <span class="n">row</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+            <span class="n">callable_pairs</span><span class="o">=</span><span class="n">count</span><span class="p">,</span>
+            <span class="n">total_pairs</span><span class="o">=</span><span class="n">total_pairs</span><span class="p">,</span>
+            <span class="n">callability</span><span class="o">=</span><span class="n">callability</span><span class="p">,</span>
+            <span class="n">locus_pass</span><span class="o">=</span><span class="n">locus_pass</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">loh</span> <span class="o">=</span> <span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"loh"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">loh</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">loh</span><span class="p">[</span><span class="s2">"counted_in_matrix"</span><span class="p">]</span> <span class="o">=</span> <span class="n">row</span><span class="p">[</span><span class="s2">"eligible"</span><span class="p">]</span> <span class="ow">and</span> <span class="n">locus_pass</span>
+            <span class="n">loh_totals</span><span class="p">[</span><span class="s2">"candidates"</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="n">loh_totals</span><span class="p">[</span><span class="s2">"counted"</span><span class="p">]</span> <span class="o">+=</span> <span class="nb">int</span><span class="p">(</span><span class="n">loh</span><span class="p">[</span><span class="s2">"counted_in_matrix"</span><span class="p">])</span>
+
+    <span class="n">unchanged</span> <span class="o">=</span> <span class="n">records_seen</span> <span class="o">-</span> <span class="n">records_rejected</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">mutations</span><span class="p">)</span>
+    <span class="n">report</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">"summary"</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">"paired_vcfs"</span><span class="p">:</span> <span class="n">total_pairs</span><span class="p">,</span>
+            <span class="s2">"records_seen"</span><span class="p">:</span> <span class="n">records_seen</span><span class="p">,</span>
+            <span class="s2">"records_rejected"</span><span class="p">:</span> <span class="n">records_rejected</span><span class="p">,</span>
+            <span class="s2">"records_rejected_fraction"</span><span class="p">:</span> <span class="n">_fraction</span><span class="p">(</span><span class="n">records_rejected</span><span class="p">,</span> <span class="n">records_seen</span><span class="p">),</span>
+            <span class="s2">"rejection_reasons"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="n">reason</span><span class="p">:</span> <span class="p">{</span><span class="s2">"count"</span><span class="p">:</span> <span class="n">count</span><span class="p">,</span> <span class="s2">"fraction"</span><span class="p">:</span> <span class="n">_fraction</span><span class="p">(</span><span class="n">count</span><span class="p">,</span> <span class="n">records_seen</span><span class="p">)}</span>
+                <span class="k">for</span> <span class="n">reason</span><span class="p">,</span> <span class="n">count</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">rejections</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+            <span class="p">},</span>
+            <span class="s2">"eligible_unchanged_records"</span><span class="p">:</span> <span class="n">unchanged</span><span class="p">,</span>
+            <span class="s2">"eligible_unchanged_fraction"</span><span class="p">:</span> <span class="n">_fraction</span><span class="p">(</span><span class="n">unchanged</span><span class="p">,</span> <span class="n">records_seen</span><span class="p">),</span>
+            <span class="s2">"retained_mutation_records"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">retained</span><span class="p">),</span>
+            <span class="s2">"retained_mutation_fraction"</span><span class="p">:</span> <span class="n">_fraction</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">retained</span><span class="p">),</span> <span class="n">records_seen</span><span class="p">),</span>
+            <span class="s2">"locus_callability"</span><span class="p">:</span> <span class="n">callability_summary</span><span class="p">,</span>
+            <span class="s2">"skipped_files"</span><span class="p">:</span> <span class="n">skipped_files</span><span class="p">,</span>
+        <span class="p">},</span>
+        <span class="s2">"records"</span><span class="p">:</span> <span class="n">report_rows</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="k">if</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">loh</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">report</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">][</span><span class="s2">"potential_loh"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loh_totals</span>
+    <span class="k">return</span> <span class="n">retained</span><span class="p">,</span> <span class="n">report</span>
 
 
 <div class="viewcode-block" id="process_vcf_to_rows">
@@ -171,239 +442,33 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">process_vcf_to_rows</span><span class="p">(</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">filter_by_pass</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-    <span class="n">filter_by_perfect</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-<span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">    Parse a single STR-annotated VCF into row dictionaries.</span>
+    <span class="n">quality_filter</span><span class="p">:</span> <span class="n">QualityFilterConfig</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">return_quality_report</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Extract tumor–normal STR changes from a single annotated VCF.</span>
 
-<span class="sd">    Supports:</span>
+<span class="sd">    The first two sample columns are normal and tumor, in that order.</span>
+<span class="sd">    Pass a QualityFilterConfig to apply site, sample, and locus filters.</span>
+<span class="sd">    By default, extraction only requires usable repeat counts and a change.</span>
 
-<span class="sd">    - GangSTR: uses ``FORMAT/REPCN`` as copy number</span>
-<span class="sd">    - conSTRain: uses ``FORMAT/REPLEN`` as copy number</span>
-<span class="sd">    - VCF annotated with ``strvcf_annotator`` (``INFO/RU``, ``INFO/REF``, ``FORMAT/REPCN``)</span>
-
-<span class="sd">    Filtering options</span>
-<span class="sd">    -----------------</span>
-<span class="sd">    filter_by_pass</span>
-<span class="sd">        If ``True`` (default), keep only records with ``FILTER == &quot;PASS&quot;``.</span>
-<span class="sd">        If ``False``, ignore the ``FILTER`` field.</span>
-<span class="sd">    filter_by_perfect</span>
-<span class="sd">        If ``True`` (default), and ``INFO/PERFECT`` is present, keep only records</span>
-<span class="sd">        where ``PERFECT != &quot;FALSE&quot;`` (i.e. skip variants where ``PERFECT == &quot;FALSE&quot;``).</span>
-<span class="sd">        If ``False``, ignore the ``PERFECT`` flag completely.</span>
-
-<span class="sd">    Assumptions after validation</span>
-<span class="sd">    ----------------------------</span>
-<span class="sd">    - First sample column after ``FORMAT`` is NORMAL (index 9 in standard VCF).</span>
-<span class="sd">    - Second sample column after ``FORMAT`` is TUMOR (index 10).</span>
-<span class="sd">    - STR annotations are present in ``INFO`` / ``FORMAT``.</span>
-
-<span class="sd">    Parameters</span>
-<span class="sd">    ----------</span>
-<span class="sd">    path : str or pathlib.Path</span>
-<span class="sd">        Path to the STR-annotated VCF file.</span>
-<span class="sd">    filter_by_pass : bool, optional</span>
-<span class="sd">        Whether to keep only records with ``FILTER == &quot;PASS&quot;``.</span>
-<span class="sd">    filter_by_perfect : bool, optional</span>
-<span class="sd">        Whether to filter by ``INFO/PERFECT`` when present.</span>
-
-<span class="sd">    Returns</span>
-<span class="sd">    -------</span>
-<span class="sd">    list[dict]</span>
-<span class="sd">        List of dictionaries, one per parsed STR record.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-
-    <span class="c1"># --- Validate VCF first ---</span>
-    <span class="n">vres</span> <span class="o">=</span> <span class="n">validate_vcf</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">vres</span><span class="o">.</span><span class="n">has_str_annotations</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;VCF &#39;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">&#39; is missing required STR annotations &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;(INFO/RU, INFO/REF, and either FORMAT/REPCN or FORMAT/REPLEN). &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;Annotate it with &#39;strvcf_annotator&#39; or use a supported STR caller &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;(GangSTR / conSTRain) before using str_mut_signatures.&quot;</span>
-        <span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">vres</span><span class="o">.</span><span class="n">copy_number_field</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="c1"># Should not happen if has_str_annotations is True, but keep it explicit</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;VCF &#39;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">&#39; does not define a supported copy-number FORMAT field &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;(expected REPCN for GangSTR or REPLEN for conSTRain).&quot;</span>
-        <span class="p">)</span>
-
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">vres</span><span class="o">.</span><span class="n">has_paired_samples</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;VCF &#39;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">&#39; must contain at least two samples &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;(normal and tumor) after the FORMAT column.&quot;</span>
-        <span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">vres</span><span class="o">.</span><span class="n">genotype_separator</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;VCF &#39;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">&#39; does not have a usable GT field in the first record &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;(could not determine phased &#39;|&#39; vs unphased &#39;/&#39;).&quot;</span>
-        <span class="p">)</span>
-
-    <span class="n">cn_field</span> <span class="o">=</span> <span class="n">vres</span><span class="o">.</span><span class="n">copy_number_field</span>  <span class="c1"># &quot;REPCN&quot; or &quot;REPLEN&quot;</span>
-    <span class="n">genotype_separator</span> <span class="o">=</span> <span class="n">vres</span><span class="o">.</span><span class="n">genotype_separator</span>  <span class="c1"># &#39;|&#39; or &#39;/&#39;</span>
-
-    <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="n">filter_not_passed_count</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="n">non_perfect_count</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="n">written_variants</span> <span class="o">=</span> <span class="mi">0</span>
-    <span class="n">equal_alleles_count</span> <span class="o">=</span> <span class="mi">0</span>
-
-    <span class="c1"># By convention: first = NORMAL, second = TUMOR</span>
-    <span class="n">normal_idx</span> <span class="o">=</span> <span class="mi">9</span>
-    <span class="n">tumor_idx</span> <span class="o">=</span> <span class="mi">10</span>
-    <span class="c1"># We are using filename as sample identifier</span>
-    <span class="n">sample_name</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">&quot;.vcf&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">&quot;.vcf.gz&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
-
-    <span class="n">header_cols</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">format_fields</span> <span class="o">=</span> <span class="kc">None</span>
-
-    <span class="k">with</span> <span class="n">open_maybe_gzip</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">f</span><span class="p">:</span>
-            <span class="c1"># Header with column names</span>
-            <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;#CHROM&quot;</span><span class="p">):</span>
-                <span class="n">header_cols</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
-                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">header_cols</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">11</span><span class="p">:</span>
-                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                        <span class="sa">f</span><span class="s2">&quot;VCF &#39;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">&#39; must have at least 2 samples (normal, tumor) &quot;</span>
-                        <span class="sa">f</span><span class="s2">&quot;in the header after FORMAT.&quot;</span>
-                    <span class="p">)</span>
-                <span class="k">continue</span>
-
-            <span class="c1"># Other header lines</span>
-            <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;#&quot;</span><span class="p">):</span>
-                <span class="k">continue</span>
-
-            <span class="c1"># Data line</span>
-            <span class="n">cols</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
-            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">10</span><span class="p">:</span>
-                <span class="c1"># malformed, skip</span>
-                <span class="k">continue</span>
-
-            <span class="c1"># FILTER == PASS (optional)</span>
-            <span class="k">if</span> <span class="n">filter_by_pass</span> <span class="ow">and</span> <span class="n">cols</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">&quot;PASS&quot;</span><span class="p">:</span>
-                <span class="n">filter_not_passed_count</span> <span class="o">+=</span> <span class="mi">1</span>
-                <span class="k">continue</span>
-
-            <span class="n">info</span> <span class="o">=</span> <span class="n">parse_info</span><span class="p">(</span><span class="n">cols</span><span class="p">[</span><span class="mi">7</span><span class="p">])</span>
-
-            <span class="c1"># PERFECT calls only (optional, only applies if PERFECT exists)</span>
-            <span class="k">if</span> <span class="n">filter_by_perfect</span> <span class="ow">and</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;PERFECT&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="s2">&quot;FALSE&quot;</span><span class="p">:</span>
-                <span class="n">non_perfect_count</span> <span class="o">+=</span> <span class="mi">1</span>
-                <span class="k">continue</span>
-
-            <span class="n">chrom</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-            <span class="n">pos</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-            <span class="n">tmp_id</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">chrom</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">pos</span><span class="si">}</span><span class="s2">&quot;</span>
-
-            <span class="n">end</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;END&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
-            <span class="n">period</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;PERIOD&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
-            <span class="n">ref</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;REF&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
-            <span class="n">motif</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;RU&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)</span>
-            <span class="n">motif</span> <span class="o">=</span> <span class="n">normalize_motif</span><span class="p">(</span><span class="n">motif</span><span class="p">)</span>
-            <span class="c1"># FORMAT &amp; samples</span>
-            <span class="n">format_fields</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="mi">8</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;:&quot;</span><span class="p">)</span>
-
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">normal_sample</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="n">normal_idx</span><span class="p">]</span>
-                <span class="n">tumor_sample</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="n">tumor_idx</span><span class="p">]</span>
-            <span class="k">except</span> <span class="ne">IndexError</span> <span class="k">as</span> <span class="n">err</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">&quot;VCF &#39;</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">&#39; does not contain expected normal/tumor sample &quot;</span>
-                    <span class="sa">f</span><span class="s2">&quot;columns at indices 9 and 10.&quot;</span>
-                <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">err</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">cn_idx</span> <span class="o">=</span> <span class="n">format_fields</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">cn_field</span><span class="p">)</span>
-            <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
-                <span class="k">continue</span>
-            <span class="c1"># parse NORMAL copy numbers</span>
-            <span class="n">normal_values</span> <span class="o">=</span> <span class="n">normal_sample</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;:&quot;</span><span class="p">)</span>
-            <span class="n">normal_cn</span> <span class="o">=</span> <span class="n">normal_values</span><span class="p">[</span><span class="n">cn_idx</span><span class="p">]</span> <span class="k">if</span> <span class="n">cn_idx</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">normal_values</span><span class="p">)</span> <span class="k">else</span> <span class="s2">&quot;.,.&quot;</span>
-            <span class="n">n_a</span><span class="p">,</span> <span class="n">n_b</span> <span class="o">=</span> <span class="n">parse_copy_number</span><span class="p">(</span><span class="n">normal_cn</span><span class="p">)</span>
-
-            <span class="c1"># parse TUMOR copy numbers</span>
-            <span class="n">tumor_values</span> <span class="o">=</span> <span class="n">tumor_sample</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;:&quot;</span><span class="p">)</span>
-            <span class="n">tumor_cn</span> <span class="o">=</span> <span class="n">tumor_values</span><span class="p">[</span><span class="n">cn_idx</span><span class="p">]</span> <span class="k">if</span> <span class="n">cn_idx</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">tumor_values</span><span class="p">)</span> <span class="k">else</span> <span class="s2">&quot;.,.&quot;</span>
-            <span class="n">t_a</span><span class="p">,</span> <span class="n">t_b</span> <span class="o">=</span> <span class="n">parse_copy_number</span><span class="p">(</span><span class="n">tumor_cn</span><span class="p">)</span>
-
-            <span class="c1"># Require numeric copy numbers for all alleles; otherwise skip variant</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">n_a</span><span class="o">.</span><span class="n">isnumeric</span><span class="p">()</span> <span class="ow">and</span> <span class="n">n_b</span><span class="o">.</span><span class="n">isnumeric</span><span class="p">()</span> <span class="ow">and</span> <span class="n">t_a</span><span class="o">.</span><span class="n">isnumeric</span><span class="p">()</span> <span class="ow">and</span> <span class="n">t_b</span><span class="o">.</span><span class="n">isnumeric</span><span class="p">()):</span>
-                <span class="k">continue</span>
-
-            <span class="n">same</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">t_a</span><span class="p">,</span> <span class="n">t_b</span><span class="p">))</span> <span class="o">==</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">n_a</span><span class="p">,</span> <span class="n">n_b</span><span class="p">))</span>
-            <span class="k">if</span> <span class="n">same</span><span class="p">:</span>
-                <span class="n">equal_alleles_count</span> <span class="o">+=</span> <span class="mi">1</span>
-                <span class="k">continue</span>
-
-            <span class="n">written_variants</span> <span class="o">+=</span> <span class="mi">1</span>
-            <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                <span class="p">{</span>
-                    <span class="s2">&quot;sample&quot;</span><span class="p">:</span> <span class="n">sample_name</span><span class="p">,</span>
-                    <span class="s2">&quot;tmp_id&quot;</span><span class="p">:</span> <span class="n">tmp_id</span><span class="p">,</span>
-                    <span class="s2">&quot;tumor_allele_a&quot;</span><span class="p">:</span> <span class="n">t_a</span><span class="p">,</span>
-                    <span class="s2">&quot;tumor_allele_b&quot;</span><span class="p">:</span> <span class="n">t_b</span><span class="p">,</span>
-                    <span class="s2">&quot;normal_allele_a&quot;</span><span class="p">:</span> <span class="n">n_a</span><span class="p">,</span>
-                    <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">:</span> <span class="n">n_b</span><span class="p">,</span>
-                    <span class="s2">&quot;end&quot;</span><span class="p">:</span> <span class="n">end</span><span class="p">,</span>
-                    <span class="s2">&quot;period&quot;</span><span class="p">:</span> <span class="n">period</span><span class="p">,</span>
-                    <span class="s2">&quot;ref&quot;</span><span class="p">:</span> <span class="n">ref</span><span class="p">,</span>
-                    <span class="s2">&quot;motif&quot;</span><span class="p">:</span> <span class="n">motif</span><span class="p">,</span>
-                    <span class="s2">&quot;genotype_separator&quot;</span><span class="p">:</span> <span class="n">genotype_separator</span><span class="p">,</span>
-                <span class="p">}</span>
-            <span class="p">)</span>
-
-    <span class="c1"># Simple logging</span>
-    <span class="k">if</span> <span class="n">filter_by_pass</span><span class="p">:</span>
-        <span class="n">denom</span> <span class="o">=</span> <span class="n">written_variants</span> <span class="o">+</span> <span class="n">filter_not_passed_count</span>
-        <span class="k">if</span> <span class="n">denom</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="n">pct</span> <span class="o">=</span> <span class="n">filter_not_passed_count</span> <span class="o">/</span> <span class="n">denom</span> <span class="o">*</span> <span class="mi">100</span>
-            <span class="nb">print</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: skipped </span><span class="si">{</span><span class="n">filter_not_passed_count</span><span class="si">}</span><span class="s2"> &quot;</span>
-                <span class="sa">f</span><span class="s2">&quot;(</span><span class="si">{</span><span class="n">pct</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">%) variants due to FILTER != PASS&quot;</span>
-            <span class="p">)</span>
-
-    <span class="k">if</span> <span class="n">filter_by_perfect</span><span class="p">:</span>
-        <span class="n">total_checked</span> <span class="o">=</span> <span class="n">written_variants</span> <span class="o">+</span> <span class="n">non_perfect_count</span>
-        <span class="k">if</span> <span class="n">total_checked</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="n">pct</span> <span class="o">=</span> <span class="n">non_perfect_count</span> <span class="o">/</span> <span class="n">total_checked</span> <span class="o">*</span> <span class="mi">100</span>
-            <span class="nb">print</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: skipped </span><span class="si">{</span><span class="n">non_perfect_count</span><span class="si">}</span><span class="s2"> &quot;</span>
-                <span class="sa">f</span><span class="s2">&quot;(</span><span class="si">{</span><span class="n">pct</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">%) variants due to PERFECT == FALSE&quot;</span>
-            <span class="p">)</span>
-    <span class="n">denom</span> <span class="o">=</span> <span class="n">written_variants</span> <span class="o">+</span> <span class="n">equal_alleles_count</span>
-    <span class="k">if</span> <span class="n">denom</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-        <span class="nb">print</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: skipped </span><span class="si">{</span><span class="n">equal_alleles_count</span><span class="si">}</span><span class="s2"> &quot;</span>
-            <span class="sa">f</span><span class="s2">&quot;(</span><span class="si">{</span><span class="n">equal_alleles_count</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">denom</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">100</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">%) due to tumor == normal alleles&quot;</span>
-        <span class="p">)</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">rows</span></div>
+<span class="sd">    With return_quality_report=True, return (mutation_rows, report).</span>
+<span class="sd">    The report contains aggregate counts and per-record diagnostics,</span>
+<span class="sd">    including unchanged calls. Callability is evaluated over this one pair.</span>
+<span class="sd">    With LOH counting enabled, mutation rows also carry potential_loh flags.</span>
+<span class="sd">    """</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">_read_vcf</span><span class="p">(</span>
+        <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_filter</span><span class="p">,</span> <span class="n">collect_report</span><span class="o">=</span><span class="n">return_quality_report</span>
+    <span class="p">)</span>
+    <span class="n">rows</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">_finalize_calls</span><span class="p">([(</span><span class="n">result</span><span class="p">,</span> <span class="kc">None</span><span class="p">)],</span> <span class="n">quality_filter</span><span class="p">,</span> <span class="n">return_quality_report</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">report</span><span class="p">)</span> <span class="k">if</span> <span class="n">return_quality_report</span> <span class="k">else</span> <span class="n">rows</span></div>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">process_single_vcf_file</span><span class="p">(</span><span class="n">args</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">    Worker helper for multiprocessing.</span>
-
-<span class="sd">    Returns</span>
-<span class="sd">    -------</span>
-<span class="sd">    tuple[list[dict], str | None]</span>
-<span class="sd">        (rows, error_message)</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-    <span class="n">file</span><span class="p">,</span> <span class="n">filter_by_pass</span><span class="p">,</span> <span class="n">filter_by_perfect</span> <span class="o">=</span> <span class="n">args</span>
-
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_vcf_worker</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">rows</span> <span class="o">=</span> <span class="n">process_vcf_to_rows</span><span class="p">(</span>
-            <span class="n">file</span><span class="p">,</span> <span class="n">filter_by_pass</span><span class="o">=</span><span class="n">filter_by_pass</span><span class="p">,</span> <span class="n">filter_by_perfect</span><span class="o">=</span><span class="n">filter_by_perfect</span>
-        <span class="p">)</span>
-        <span class="k">return</span> <span class="n">rows</span><span class="p">,</span> <span class="kc">None</span>
-    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-        <span class="k">return</span> <span class="p">[],</span> <span class="sa">f</span><span class="s2">&quot;Skipping </span><span class="si">{</span><span class="n">file</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> due to error: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">&quot;</span>
+        <span class="k">return</span> <span class="n">_read_vcf</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">),</span> <span class="kc">None</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">EOFError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"Skipping </span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> due to error: </span><span class="si">{</span><span class="n">exc</span><span class="si">}</span><span class="s2">"</span>
 
 
 <div class="viewcode-block" id="parse_vcf_files">
@@ -411,128 +476,60 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">parse_vcf_files</span><span class="p">(</span>
     <span class="n">input_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">filter_by_pass</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-    <span class="n">filter_by_perfect</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">n_jobs</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-<span class="sd">    Process all VCF (``.vcf`` / ``.vcf.gz``) files in a directory into a DataFrame.</span>
+    <span class="n">quality_filter</span><span class="p">:</span> <span class="n">QualityFilterConfig</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">return_quality_report</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Extract tumor–normal STR changes from paired VCFs in a directory.</span>
 
-<span class="sd">    Supports GangSTR and conSTRain STR-annotated VCFs, as well as VCFs annotated</span>
-<span class="sd">    with ``strvcf_annotator``.</span>
+<span class="sd">    Each successfully parsed .vcf or .vcf.gz contributes one pair to the</span>
+<span class="sd">    callability denominator. Eligible unchanged calls count toward the</span>
+<span class="sd">    numerator, and absent records contribute only to the denominator.</span>
+<span class="sd">    Unreadable or invalid files are skipped with a warning.</span>
 
-<span class="sd">    If a file causes an error, it is skipped and a message is printed.</span>
-
-<span class="sd">    Parameters</span>
-<span class="sd">    ----------</span>
-<span class="sd">    input_dir : str or pathlib.Path</span>
-<span class="sd">        Directory containing ``.vcf`` or ``.vcf.gz`` files.</span>
-<span class="sd">    filter_by_pass : bool, optional</span>
-<span class="sd">        If ``True``, keep only records with ``FILTER == &quot;PASS&quot;``.</span>
-<span class="sd">    filter_by_perfect : bool, optional</span>
-<span class="sd">        If ``True``, keep only records with ``INFO/PERFECT != &quot;FALSE&quot;`` when present.</span>
-<span class="sd">    n_jobs : int or None, optional</span>
-<span class="sd">        Number of parallel worker processes to use for parsing files.</span>
-
-<span class="sd">        - If ``None`` (default), uses all available CPU cores.</span>
-
-<span class="sd">    Returns</span>
-<span class="sd">    -------</span>
-<span class="sd">    pandas.DataFrame</span>
-<span class="sd">        Parsed STR records concatenated across all input files.</span>
-
-<span class="sd">        Columns:</span>
-
-<span class="sd">        - ``sample``</span>
-<span class="sd">        - ``tmp_id``</span>
-<span class="sd">        - ``tumor_allele_a``</span>
-<span class="sd">        - ``tumor_allele_b``</span>
-<span class="sd">        - ``normal_allele_a``</span>
-<span class="sd">        - ``normal_allele_b``</span>
-<span class="sd">        - ``end``</span>
-<span class="sd">        - ``period``</span>
-<span class="sd">        - ``ref``</span>
-<span class="sd">        - ``motif``</span>
-<span class="sd">        - ``genotype_separator``</span>
-<span class="sd">    &quot;&quot;&quot;</span>
-    <span class="n">input_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">input_dir</span><span class="p">)</span>
-    <span class="n">all_rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="sd">    Optional filtering is disabled unless a QualityFilterConfig is supplied.</span>
+<span class="sd">    With return_quality_report=True, return (mutations, report).</span>
+<span class="sd">    The report contains aggregate counts and per-record diagnostics,</span>
+<span class="sd">    including eligibility, rejection reasons, and cohort callability.</span>
+<span class="sd">    With LOH counting enabled, the mutation table includes a potential_loh column.</span>
+<span class="sd">    Set n_jobs to 1 for sequential processing. The default uses CPU count.</span>
+<span class="sd">    """</span>
     <span class="n">files</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span>
-        <span class="n">file</span>
-        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">input_dir</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span>
-        <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.vcf&quot;</span><span class="p">)</span> <span class="ow">or</span> <span class="n">file</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;.vcf.gz&quot;</span><span class="p">)</span>
+        <span class="n">path</span>
+        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">Path</span><span class="p">(</span><span class="n">input_dir</span><span class="p">)</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">((</span><span class="s2">".vcf"</span><span class="p">,</span> <span class="s2">".vcf.gz"</span><span class="p">))</span>
     <span class="p">)</span>
-
-    <span class="n">columns</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="s2">&quot;sample&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tmp_id&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tumor_allele_a&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tumor_allele_b&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;normal_allele_a&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;end&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;period&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;ref&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;motif&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;genotype_separator&quot;</span><span class="p">,</span>
-    <span class="p">]</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">files</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">n_jobs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">n_jobs</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">cpu_count</span><span class="p">()</span> <span class="ow">or</span> <span class="mi">1</span>
+    <span class="k">if</span> <span class="n">files</span> <span class="ow">and</span> <span class="n">n_jobs</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"n_jobs must be a positive integer."</span><span class="p">)</span>
 
-    <span class="n">all_rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">read_file</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
+        <span class="n">_read_vcf_worker</span><span class="p">,</span>
+        <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_filter</span><span class="p">,</span>
+        <span class="n">collect_report</span><span class="o">=</span><span class="n">return_quality_report</span><span class="p">,</span>
+    <span class="p">)</span>
 
-    <span class="c1"># Sequential mode for debugging or tiny inputs</span>
-    <span class="k">if</span> <span class="n">n_jobs</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files</span><span class="p">:</span>
-            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Processing </span><span class="si">{</span><span class="n">file</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">...&quot;</span><span class="p">)</span>
-            <span class="n">rows</span><span class="p">,</span> <span class="n">error</span> <span class="o">=</span> <span class="n">process_single_vcf_file</span><span class="p">((</span><span class="n">file</span><span class="p">,</span> <span class="n">filter_by_pass</span><span class="p">,</span> <span class="n">filter_by_perfect</span><span class="p">))</span>
-            <span class="k">if</span> <span class="n">error</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
-                <span class="k">continue</span>
-            <span class="n">all_rows</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
-
+    <span class="k">if</span> <span class="n">n_jobs</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">files</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">outcomes</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="n">read_file</span><span class="p">,</span> <span class="n">files</span><span class="p">)</span>
+        <span class="n">rows</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">_finalize_calls</span><span class="p">(</span><span class="n">outcomes</span><span class="p">,</span> <span class="n">quality_filter</span><span class="p">,</span> <span class="n">return_quality_report</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">with</span> <span class="n">ProcessPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="n">n_jobs</span><span class="p">)</span> <span class="k">as</span> <span class="n">executor</span><span class="p">:</span>
-            <span class="n">futures</span> <span class="o">=</span> <span class="p">{</span>
-                <span class="n">executor</span><span class="o">.</span><span class="n">submit</span><span class="p">(</span>
-                    <span class="n">process_single_vcf_file</span><span class="p">,</span>
-                    <span class="p">(</span>
-                        <span class="n">file</span><span class="p">,</span>
-                        <span class="n">filter_by_pass</span><span class="p">,</span>
-                        <span class="n">filter_by_perfect</span>
-                    <span class="p">),</span>
-                <span class="p">):</span> <span class="n">file</span>
-                <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files</span>
-            <span class="p">}</span>
-
-            <span class="k">for</span> <span class="n">future</span> <span class="ow">in</span> <span class="n">as_completed</span><span class="p">(</span><span class="n">futures</span><span class="p">):</span>
-                <span class="n">file</span> <span class="o">=</span> <span class="n">futures</span><span class="p">[</span><span class="n">future</span><span class="p">]</span>
-                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Finished </span><span class="si">{</span><span class="n">file</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="n">rows</span><span class="p">,</span> <span class="n">error</span> <span class="o">=</span> <span class="n">future</span><span class="o">.</span><span class="n">result</span><span class="p">()</span>
-                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Skipping </span><span class="si">{</span><span class="n">file</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> due to executor error: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-                    <span class="k">continue</span>
-
-                <span class="k">if</span> <span class="n">error</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="nb">print</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
-                    <span class="k">continue</span>
-
-                <span class="n">all_rows</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
-
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">all_rows</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">)</span>
-
-    <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">all_rows</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">)</span></div>
+        <span class="k">with</span> <span class="n">ProcessPoolExecutor</span><span class="p">(</span><span class="n">max_workers</span><span class="o">=</span><span class="nb">min</span><span class="p">(</span><span class="n">n_jobs</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">files</span><span class="p">)))</span> <span class="k">as</span> <span class="n">executor</span><span class="p">:</span>
+            <span class="n">outcomes</span> <span class="o">=</span> <span class="n">executor</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">read_file</span><span class="p">,</span> <span class="n">files</span><span class="p">)</span>
+            <span class="n">rows</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">_finalize_calls</span><span class="p">(</span><span class="n">outcomes</span><span class="p">,</span> <span class="n">quality_filter</span><span class="p">,</span> <span class="n">return_quality_report</span><span class="p">)</span>
+    <span class="n">mutations</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">MUTATION_COLUMNS</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">quality_filter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">quality_filter</span><span class="o">.</span><span class="n">loh</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">mutations</span><span class="p">[</span><span class="s2">"potential_loh"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span>
+            <span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"potential_loh"</span><span class="p">]</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">),</span> <span class="n">index</span><span class="o">=</span><span class="n">mutations</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">mutations</span><span class="p">,</span> <span class="n">report</span><span class="p">)</span> <span class="k">if</span> <span class="n">return_quality_report</span> <span class="k">else</span> <span class="n">mutations</span></div>
 
 
 
 <div class="viewcode-block" id="save_counts_matrix">
 <a class="viewcode-back" href="../../../main.html#str_mut_signatures.save_counts_matrix">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">save_counts_matrix</span><span class="p">(</span><span class="n">mutations_data</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">output_csv</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Save a mutation counts matrix to a CSV file.</span>
 
 <span class="sd">    Parameters</span>
@@ -545,7 +542,7 @@
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    None</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="n">mutations_data</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="n">output_csv</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span></div>
 
 </pre></div>

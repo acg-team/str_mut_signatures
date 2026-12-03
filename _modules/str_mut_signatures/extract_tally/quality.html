@@ -1,0 +1,405 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>str_mut_signatures.extract_tally.quality &mdash; str_mut_signatures 2.0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=f5cff4aa"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            str_mut_signatures
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../main.html">Main functionality</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../cli.html">Command-line interface</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">str_mut_signatures</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">str_mut_signatures.extract_tally.quality</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for str_mut_signatures.extract_tally.quality</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Quality checks for paired STR calls."""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">fields</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">numbers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integral</span><span class="p">,</span> <span class="n">Real</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+
+<div class="viewcode-block" id="LOHConfig">
+<a class="viewcode-back" href="../../../main.html#str_mut_signatures.LOHConfig">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">LOHConfig</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Settings for potential LOH counting and its supporting evidence."""</span>
+
+    <span class="n">snp_window_bp</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100_000</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">snp_window_bp</span><span class="p">,</span> <span class="n">Integral</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">snp_window_bp</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span>
+            <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">snp_window_bp</span> <span class="o">&lt;</span> <span class="mi">0</span>
+        <span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"snp_window_bp must be a non-negative integer."</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="QualityFilterConfig">
+<a class="viewcode-back" href="../../../main.html#str_mut_signatures.QualityFilterConfig">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">QualityFilterConfig</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Opt-in site, sample, and locus filters for paired STR calls.</span>
+
+<span class="sd">    An empty config uses the starting quality thresholds. Use None to</span>
+<span class="sd">    disable an individual numeric sample metric, or set</span>
+<span class="sd">    filter_by_sample_quality=False to disable all sample checks.</span>
+<span class="sd">    Use zero for min_locus_callability to disable the cohort cutoff.</span>
+<span class="sd">    """</span>
+
+    <span class="n">gangstr_min_dp</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">25</span>
+    <span class="n">gangstr_min_q</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mf">0.95</span>
+    <span class="n">gangstr_min_enclosing_reads</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">3</span>
+    <span class="n">gangstr_min_het_balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mf">0.15</span>
+    <span class="n">constrain_min_dp</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">25</span>
+    <span class="n">constrain_require_ft</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">constrain_min_spanning_reads</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">3</span>
+    <span class="n">constrain_min_het_balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mf">0.15</span>
+    <span class="n">annotated_min_dp</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">25</span>
+    <span class="n">annotated_min_gq</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">annotated_min_allele_reads</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">3</span>
+    <span class="n">annotated_min_het_balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mf">0.15</span>
+    <span class="n">min_locus_callability</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.20</span>
+    <span class="n">filter_by_pass</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">filter_by_perfect</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">filter_by_sample_quality</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">loh</span><span class="p">:</span> <span class="n">LOHConfig</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="nb">vars</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"loh"</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">LOHConfig</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"loh must be an LOHConfig or None."</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"filter_by_"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"constrain_require_ft"</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be a boolean."</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">name</span> <span class="o">!=</span> <span class="s2">"min_locus_callability"</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"_balance"</span><span class="p">):</span>
+                <span class="n">maximum</span> <span class="o">=</span> <span class="mf">0.5</span>
+            <span class="k">elif</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"gangstr_min_q"</span><span class="p">,</span> <span class="s2">"min_locus_callability"</span><span class="p">}:</span>
+                <span class="n">maximum</span> <span class="o">=</span> <span class="mi">1</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Integral</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="n">value</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be a non-negative integer or None."</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Real</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">value</span> <span class="o">&lt;=</span> <span class="n">maximum</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be between 0 and </span><span class="si">{</span><span class="n">maximum</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+
+<div class="viewcode-block" id="QualityFilterConfig.from_file">
+<a class="viewcode-back" href="../../../main.html#str_mut_signatures.QualityFilterConfig.from_file">[docs]</a>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">from_file</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">QualityFilterConfig</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Load a JSON object whose keys match the configuration fields."""</span>
+        <span class="k">with</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
+            <span class="n">values</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The quality config must be a JSON object."</span><span class="p">)</span>
+        <span class="n">unknown</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">-</span> <span class="p">{</span><span class="n">field</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">(</span><span class="bp">cls</span><span class="p">)}</span>
+        <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown quality config fields: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">unknown</span><span class="p">))</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="n">loh</span> <span class="o">=</span> <span class="n">values</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"loh"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">loh</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">loh</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The loh configuration must be a JSON object or null."</span><span class="p">)</span>
+            <span class="n">unknown</span> <span class="o">=</span> <span class="n">loh</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">-</span> <span class="p">{</span><span class="n">field</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">(</span><span class="n">LOHConfig</span><span class="p">)}</span>
+            <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown loh config fields: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">unknown</span><span class="p">))</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+            <span class="n">values</span><span class="p">[</span><span class="s2">"loh"</span><span class="p">]</span> <span class="o">=</span> <span class="n">LOHConfig</span><span class="p">(</span><span class="o">**</span><span class="n">loh</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="o">**</span><span class="n">values</span><span class="p">)</span></div>
+</div>
+
+
+
+<span class="n">MISSING_VALUES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"."</span><span class="p">}</span>
+<span class="n">INTEGER</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[0-9]+"</span><span class="p">)</span>
+<span class="n">GENOTYPE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"([0-9]+)([/|])([0-9]+)"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">check_genotype</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Return the two GT indices, separator and repeat copy numbers, when usable."""</span>
+    <span class="n">gt</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">match</span> <span class="o">=</span> <span class="n">GENOTYPE</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">gt</span><span class="p">)</span>
+    <span class="n">indices</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">separator</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">match</span><span class="p">:</span>
+        <span class="n">first</span><span class="p">,</span> <span class="n">separator</span><span class="p">,</span> <span class="n">second</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">()</span>
+        <span class="n">indices</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">first</span><span class="p">),</span> <span class="nb">int</span><span class="p">(</span><span class="n">second</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">index</span> <span class="o">&gt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">alleles</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">alleles</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="ow">or</span> <span class="n">alleles</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"."</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">):</span>
+            <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"invalid_allele_index"</span><span class="p">)</span>
+            <span class="n">indices</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">parts</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[/|]"</span><span class="p">,</span> <span class="n">gt</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">gt</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span> <span class="ow">or</span> <span class="s2">"."</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>
+            <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"missing_GT"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="nb">all</span><span class="p">(</span><span class="n">INTEGER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">):</span>
+            <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"unsupported_ploidy"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"invalid_GT"</span><span class="p">)</span>
+
+    <span class="n">numbers</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">copy_number_field</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+    <span class="n">lengths</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">number</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span> <span class="k">for</span> <span class="n">number</span> <span class="ow">in</span> <span class="n">numbers</span><span class="p">):</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"missing_</span><span class="si">{</span><span class="n">copy_number_field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="nb">len</span><span class="p">(</span><span class="n">numbers</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">2</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="ow">not</span> <span class="n">INTEGER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">number</span><span class="p">)</span> <span class="k">for</span> <span class="n">number</span> <span class="ow">in</span> <span class="n">numbers</span><span class="p">):</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"invalid_</span><span class="si">{</span><span class="n">copy_number_field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">indices</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">numbers</span><span class="p">))</span>
+        <span class="n">heterozygous</span> <span class="o">=</span> <span class="n">indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">indices</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">heterozygous</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">values</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="ow">not</span> <span class="n">heterozygous</span> <span class="ow">and</span> <span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">values</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]):</span>
+            <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"invalid_</span><span class="si">{</span><span class="n">copy_number_field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">lengths</span> <span class="o">=</span> <span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">values</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+
+    <span class="k">return</span> <span class="n">indices</span><span class="p">,</span> <span class="n">separator</span><span class="p">,</span> <span class="n">lengths</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">sample_metric</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span> <span class="ow">or</span> <span class="p">(</span><span class="n">field</span> <span class="o">==</span> <span class="s2">"Q"</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">==</span> <span class="s2">"-1"</span><span class="p">):</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"missing_</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">field</span> <span class="o">==</span> <span class="s2">"Q"</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">number</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+            <span class="n">number</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">nan</span>
+        <span class="k">if</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">number</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">number</span>
+    <span class="k">elif</span> <span class="n">INTEGER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"invalid_</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">check_minimum</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">minimum</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">minimum</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="n">sample_metric</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">value</span> <span class="o">&lt;</span> <span class="n">minimum</span><span class="p">:</span>
+            <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"low_</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">parse_length_histogram</span><span class="p">(</span><span class="n">raw_counts</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Read observed repeat lengths and counts from a caller histogram."""</span>
+    <span class="k">if</span> <span class="n">raw_counts</span> <span class="o">==</span> <span class="s2">"NULL"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="n">raw_counts</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">counts</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">raw_counts</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"|"</span><span class="p">):</span>
+        <span class="n">parts</span> <span class="o">=</span> <span class="n">entry</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="ow">not</span> <span class="n">INTEGER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">length</span><span class="p">,</span> <span class="n">count</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">parts</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">length</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">counts</span><span class="p">[</span><span class="n">length</span><span class="p">]</span> <span class="o">=</span> <span class="n">count</span>
+    <span class="k">return</span> <span class="n">counts</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">length_counts</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">lengths</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+    <span class="n">raw_counts</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">field</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">raw_counts</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span> <span class="ow">or</span> <span class="n">raw_counts</span> <span class="o">==</span> <span class="s2">"NULL"</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"missing_</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">counts</span> <span class="o">=</span> <span class="n">parse_length_histogram</span><span class="p">(</span><span class="n">raw_counts</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">counts</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"invalid_</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">first</span><span class="p">,</span> <span class="n">second</span> <span class="o">=</span> <span class="n">lengths</span>
+    <span class="k">if</span> <span class="n">first</span> <span class="o">==</span> <span class="n">second</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"indistinguishable_called_lengths"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">first</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">second</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">allele_depths</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">indices</span><span class="p">,</span> <span class="n">allele_count</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+    <span class="n">raw_depths</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"AD"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">raw_depths</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"missing_AD"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">depths</span> <span class="o">=</span> <span class="n">raw_depths</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">depths</span><span class="p">)</span> <span class="o">!=</span> <span class="n">allele_count</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"invalid_AD"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">called</span> <span class="o">=</span> <span class="p">[</span><span class="n">depths</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">depth</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span> <span class="k">for</span> <span class="n">depth</span> <span class="ow">in</span> <span class="n">called</span><span class="p">):</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"missing_AD"</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="nb">all</span><span class="p">(</span><span class="n">INTEGER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">depth</span><span class="p">)</span> <span class="k">for</span> <span class="n">depth</span> <span class="ow">in</span> <span class="n">called</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">called</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">called</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"invalid_AD"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">pindel_fragment_counts</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">allele_count</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">allele_count</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"unsupported_multiallelic_FC"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">alternate</span> <span class="o">=</span> <span class="n">sample_metric</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"FC"</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">depth</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">alternate</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">alternate</span> <span class="o">&gt;</span> <span class="n">depth</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"invalid_FC"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">depth</span> <span class="o">-</span> <span class="n">alternate</span><span class="p">,</span> <span class="n">alternate</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">check_support</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">minimum</span><span class="p">,</span> <span class="n">balance</span><span class="p">,</span> <span class="n">reasons</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">counts</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">smaller</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">minimum</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">smaller</span> <span class="o">&lt;</span> <span class="n">minimum</span><span class="p">:</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"low_</span><span class="si">{</span><span class="n">field</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">balance</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="ow">not</span> <span class="n">total</span> <span class="ow">or</span> <span class="n">smaller</span> <span class="o">/</span> <span class="n">total</span> <span class="o">&lt;</span> <span class="n">balance</span><span class="p">):</span>
+        <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"low_het_balance"</span> <span class="k">if</span> <span class="n">total</span> <span class="k">else</span> <span class="s2">"undefined_het_balance"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">check_sample_quality</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">,</span> <span class="n">caller</span><span class="p">,</span> <span class="n">config</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Check a sample and return its parsed genotype and rejection reasons."""</span>
+    <span class="n">reasons</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">genotype</span> <span class="o">=</span> <span class="n">check_genotype</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+    <span class="n">indices</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">lengths</span> <span class="o">=</span> <span class="n">genotype</span>
+    <span class="n">heterozygous</span> <span class="o">=</span> <span class="n">lengths</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">indices</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">fragment_depth</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">caller</span> <span class="o">==</span> <span class="s2">"gangstr"</span><span class="p">:</span>
+        <span class="n">check_minimum</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"DP"</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">gangstr_min_dp</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="n">check_minimum</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"Q"</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">gangstr_min_q</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="n">field</span> <span class="o">=</span> <span class="s2">"ENCLREADS"</span>
+        <span class="n">minimum</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">gangstr_min_enclosing_reads</span>
+        <span class="n">balance</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">gangstr_min_het_balance</span>
+    <span class="k">elif</span> <span class="n">caller</span> <span class="o">==</span> <span class="s2">"constrain"</span><span class="p">:</span>
+        <span class="n">check_minimum</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"DP"</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">constrain_min_dp</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">config</span><span class="o">.</span><span class="n">constrain_require_ft</span><span class="p">:</span>
+            <span class="n">ft</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"FT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">ft</span> <span class="ow">in</span> <span class="n">MISSING_VALUES</span><span class="p">:</span>
+                <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"missing_FT"</span><span class="p">)</span>
+            <span class="k">elif</span> <span class="n">ft</span> <span class="o">!=</span> <span class="s2">"PASS"</span><span class="p">:</span>
+                <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"failed_FT"</span><span class="p">)</span>
+        <span class="n">field</span> <span class="o">=</span> <span class="s2">"FREQS"</span>
+        <span class="n">minimum</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">constrain_min_spanning_reads</span>
+        <span class="n">balance</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">constrain_min_het_balance</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">check_minimum</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"GQ"</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_gq</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="n">field</span> <span class="o">=</span> <span class="s2">"FC"</span> <span class="k">if</span> <span class="n">caller</span> <span class="o">==</span> <span class="s2">"pindel"</span> <span class="k">else</span> <span class="s2">"AD"</span>
+        <span class="n">minimum</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_allele_reads</span>
+        <span class="n">balance</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_het_balance</span>
+        <span class="k">if</span> <span class="n">caller</span> <span class="o">!=</span> <span class="s2">"pindel"</span><span class="p">:</span>
+            <span class="n">check_minimum</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"DP"</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_dp</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_dp</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="p">(</span><span class="n">heterozygous</span> <span class="ow">and</span> <span class="p">(</span><span class="n">minimum</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">balance</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)):</span>
+            <span class="n">fragment_depth</span> <span class="o">=</span> <span class="n">sample_metric</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="s2">"FD"</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+            <span class="k">if</span> <span class="p">(</span>
+                <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_dp</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="ow">and</span> <span class="n">fragment_depth</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                <span class="ow">and</span> <span class="n">fragment_depth</span> <span class="o">&lt;</span> <span class="n">config</span><span class="o">.</span><span class="n">annotated_min_dp</span>
+            <span class="p">):</span>
+                <span class="n">reasons</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"low_FD"</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">heterozygous</span> <span class="ow">and</span> <span class="p">(</span><span class="n">minimum</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">balance</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">field</span> <span class="o">==</span> <span class="s2">"AD"</span><span class="p">:</span>
+            <span class="n">counts</span> <span class="o">=</span> <span class="n">allele_depths</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">indices</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">alleles</span><span class="p">),</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">field</span> <span class="o">==</span> <span class="s2">"FC"</span><span class="p">:</span>
+            <span class="n">counts</span> <span class="o">=</span> <span class="n">pindel_fragment_counts</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">fragment_depth</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">alleles</span><span class="p">),</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">counts</span> <span class="o">=</span> <span class="n">length_counts</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">lengths</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+        <span class="n">check_support</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">field</span><span class="p">,</span> <span class="n">minimum</span><span class="p">,</span> <span class="n">balance</span><span class="p">,</span> <span class="n">reasons</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">genotype</span><span class="p">,</span> <span class="n">reasons</span>
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Olesia Kondrateva.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -77,41 +77,41 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 
-<span class="n">RuMode</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;class&quot;</span><span class="p">,</span> <span class="s2">&quot;ru&quot;</span><span class="p">]</span>  <span class="c1"># none, base-class, exact RU</span>
+<span class="n">RuMode</span> <span class="o">=</span> <span class="n">Literal</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"class"</span><span class="p">,</span> <span class="s2">"ru"</span><span class="p">]</span>  <span class="c1"># none, base-class, exact RU</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">validate_mutations_data</span><span class="p">(</span><span class="n">df</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Validate the input DataFrame and return:</span>
-<span class="sd">      - motif column name (&#39;motif&#39; or &#39;RU&#39;)</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">      - motif column name ('motif' or 'RU')</span>
+<span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">&quot;mutations_data must be a pandas.DataFrame&quot;</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"mutations_data must be a pandas.DataFrame"</span><span class="p">)</span>
 
     <span class="n">required_cols</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="s2">&quot;sample&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;normal_allele_a&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tumor_allele_a&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tumor_allele_b&quot;</span><span class="p">,</span>
+        <span class="s2">"sample"</span><span class="p">,</span>
+        <span class="s2">"normal_allele_a"</span><span class="p">,</span>
+        <span class="s2">"normal_allele_b"</span><span class="p">,</span>
+        <span class="s2">"tumor_allele_a"</span><span class="p">,</span>
+        <span class="s2">"tumor_allele_b"</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="n">missing</span> <span class="o">=</span> <span class="n">required_cols</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;mutations_data is missing required columns: </span><span class="si">{</span><span class="n">missing</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"mutations_data is missing required columns: </span><span class="si">{</span><span class="n">missing</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="s2">&quot;motif&quot;</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
-        <span class="n">motif_col</span> <span class="o">=</span> <span class="s2">&quot;motif&quot;</span>
-    <span class="k">elif</span> <span class="s2">&quot;RU&quot;</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
-        <span class="n">motif_col</span> <span class="o">=</span> <span class="s2">&quot;RU&quot;</span>
+    <span class="k">if</span> <span class="s2">"motif"</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+        <span class="n">motif_col</span> <span class="o">=</span> <span class="s2">"motif"</span>
+    <span class="k">elif</span> <span class="s2">"RU"</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+        <span class="n">motif_col</span> <span class="o">=</span> <span class="s2">"RU"</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;mutations_data must contain &#39;motif&#39; or &#39;RU&#39; column for repeat unit.&quot;</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"mutations_data must contain 'motif' or 'RU' column for repeat unit."</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">motif_col</span>
 
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">motif_base_class</span><span class="p">(</span><span class="n">motif</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Classify a repeat-unit motif by nucleotide base composition.</span>
 
 <span class="sd">    The motif is assigned to one of three base-composition classes based on</span>
@@ -120,19 +120,19 @@
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
 <span class="sd">    motif : str or None</span>
-<span class="sd">        Repeat-unit sequence (e.g. ``&quot;A&quot;``, ``&quot;AT&quot;``, ``&quot;AAT&quot;``).</span>
+<span class="sd">        Repeat-unit sequence (e.g. ``"A"``, ``"AT"``, ``"AAT"``).</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
 <span class="sd">    str or pandas.NA</span>
 <span class="sd">        Base-composition class of the motif:</span>
 
-<span class="sd">        - ``&quot;AT_only&quot;`` : motif contains only A/T bases</span>
-<span class="sd">        - ``&quot;GC_only&quot;`` : motif contains only G/C bases</span>
-<span class="sd">        - ``&quot;mixed&quot;`` : motif contains both A/T and G/C bases</span>
+<span class="sd">        - ``"AT_only"`` : motif contains only A/T bases</span>
+<span class="sd">        - ``"GC_only"`` : motif contains only G/C bases</span>
+<span class="sd">        - ``"mixed"`` : motif contains both A/T and G/C bases</span>
 <span class="sd">        Returns ``pandas.NA`` if the motif is missing, empty, or contains</span>
 <span class="sd">        non-ACGT characters.</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    """</span>
     <span class="k">if</span> <span class="n">motif</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">pd</span><span class="o">.</span><span class="n">isna</span><span class="p">(</span><span class="n">motif</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
 
@@ -140,24 +140,34 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">s</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
 
-    <span class="n">allowed</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="s2">&quot;ACGT&quot;</span><span class="p">)</span>
+    <span class="n">allowed</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="s2">"ACGT"</span><span class="p">)</span>
     <span class="n">chars</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">s</span><span class="p">)</span>
 
     <span class="c1"># handle invalid characters</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">chars</span><span class="o">.</span><span class="n">issubset</span><span class="p">(</span><span class="n">allowed</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
 
-    <span class="n">at</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;A&quot;</span><span class="p">,</span> <span class="s2">&quot;T&quot;</span><span class="p">}</span>
-    <span class="n">gc</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;G&quot;</span><span class="p">,</span> <span class="s2">&quot;C&quot;</span><span class="p">}</span>
+    <span class="n">at</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"A"</span><span class="p">,</span> <span class="s2">"T"</span><span class="p">}</span>
+    <span class="n">gc</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"G"</span><span class="p">,</span> <span class="s2">"C"</span><span class="p">}</span>
 
     <span class="n">has_at</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">chars</span> <span class="o">&amp;</span> <span class="n">at</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
     <span class="n">has_gc</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">chars</span> <span class="o">&amp;</span> <span class="n">gc</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span>
 
     <span class="k">if</span> <span class="n">has_at</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_gc</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">&quot;AT_only&quot;</span>
+        <span class="k">return</span> <span class="s2">"AT_only"</span>
     <span class="k">if</span> <span class="n">has_gc</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">has_at</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">&quot;GC_only&quot;</span>
-    <span class="k">return</span> <span class="s2">&quot;mixed&quot;</span>
+        <span class="k">return</span> <span class="s2">"GC_only"</span>
+    <span class="k">return</span> <span class="s2">"mixed"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_add_loh_counts</span><span class="p">(</span><span class="n">matrix</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">,</span> <span class="n">loh_counts</span><span class="p">:</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">loh_counts</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">matrix</span>
+
+    <span class="n">samples</span> <span class="o">=</span> <span class="n">matrix</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="n">loh_counts</span><span class="o">.</span><span class="n">index</span><span class="p">)</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="s2">"sample"</span><span class="p">)</span>
+    <span class="n">matrix</span> <span class="o">=</span> <span class="n">matrix</span><span class="o">.</span><span class="n">reindex</span><span class="p">(</span><span class="n">samples</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">matrix</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">matrix</span><span class="o">.</span><span class="n">columns</span><span class="p">),</span> <span class="s2">"LOH"</span><span class="p">,</span> <span class="n">loh_counts</span><span class="o">.</span><span class="n">reindex</span><span class="p">(</span><span class="n">samples</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">matrix</span><span class="o">.</span><span class="n">sort_index</span><span class="p">()</span>
 
 
 <div class="viewcode-block" id="build_mutation_matrix">
@@ -170,7 +180,7 @@
     <span class="n">ref_length</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">change</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+<span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Build a somatic STR mutation count matrix from paired tumor–normal data.</span>
 
 <span class="sd">    This function converts per-locus STR mutation calls into a sample-by-feature</span>
@@ -189,20 +199,24 @@
 <span class="sd">        - ``normal_allele_a``, ``normal_allele_b``</span>
 <span class="sd">        - ``tumor_allele_a``, ``tumor_allele_b``</span>
 <span class="sd">        - ``motif`` or ``RU`` (repeat unit sequence)</span>
-<span class="sd">        - ``genotype_separator`` (``&#39;|&#39;``, ``&#39;/&#39;``, or missing)</span>
+<span class="sd">        - ``genotype_separator`` (``'|'``, ``'/'``, or missing)</span>
+
+<span class="sd">        The optional Boolean ``potential_loh`` column enables the ``LOH``</span>
+<span class="sd">        feature. Each marked record with usable repeat counts contributes</span>
+<span class="sd">        one potential LOH count in place of its ordinary repeat-length changes.</span>
 
 <span class="sd">    ru_length : bool, default True</span>
 <span class="sd">        If True, include the repeat-unit length as ``LEN{len(motif)}``</span>
 <span class="sd">        in the feature key.</span>
 
-<span class="sd">    ru : {None, &quot;class&quot;, &quot;ru&quot;}, default None</span>
+<span class="sd">    ru : {None, "class", "ru"}, default None</span>
 <span class="sd">        Controls how repeat-unit *content* is represented in the feature key.</span>
 
 <span class="sd">        - ``None`` :</span>
 <span class="sd">          Do not include repeat-unit content.</span>
-<span class="sd">        - ``&quot;ru&quot;`` :</span>
+<span class="sd">        - ``"ru"`` :</span>
 <span class="sd">          Use the full repeat-unit sequence (e.g. ``A``, ``AT``, ``AAT``).</span>
-<span class="sd">        - ``&quot;class&quot;`` :</span>
+<span class="sd">        - ``"class"`` :</span>
 <span class="sd">          Use base-composition class of the repeat unit:</span>
 
 <span class="sd">          - ``AT_only`` : motif contains only A/T</span>
@@ -214,7 +228,7 @@
 <span class="sd">        normal allele repeat counts.</span>
 
 <span class="sd">        - Phased genotypes: per-allele normal repeat count</span>
-<span class="sd">        - Unphased genotypes: sorts allele pairs and compares them element-wise</span>
+<span class="sd">        - Unphased genotypes: normal repeat count from the inferred allele pair</span>
 
 <span class="sd">    change : bool, default True</span>
 <span class="sd">        If True, include the tumor–normal repeat count change (delta) in</span>
@@ -236,180 +250,198 @@
 <span class="sd">    -----</span>
 <span class="sd">    Phasing behavior is determined by ``genotype_separator``:</span>
 
-<span class="sd">    - ``&#39;|&#39;`` :</span>
+<span class="sd">    - ``'|'`` :</span>
 <span class="sd">      Genotypes are treated as phased, producing two allele-level events</span>
 <span class="sd">      per locus.</span>
-<span class="sd">    - ``&#39;/&#39;`` or missing :</span>
-<span class="sd">      Genotypes are treated as unphased, sorts allele pairs and compares them element-wise</span>
-<span class="sd">    &quot;&quot;&quot;</span>
+<span class="sd">    - ``'/'`` or missing :</span>
+<span class="sd">      Match shared repeat counts one copy at a time, then pair any remaining</span>
+<span class="sd">      alleles in ascending order to infer repeat-length changes.</span>
+<span class="sd">    """</span>
     <span class="n">df</span> <span class="o">=</span> <span class="n">mutations_data</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
     <span class="n">motif_col</span> <span class="o">=</span> <span class="n">validate_mutations_data</span><span class="p">(</span><span class="n">df</span><span class="p">)</span>
     <span class="c1"># Convert allele columns to numeric once</span>
     <span class="n">allele_cols</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="s2">&quot;normal_allele_a&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tumor_allele_a&quot;</span><span class="p">,</span>
-        <span class="s2">&quot;tumor_allele_b&quot;</span><span class="p">,</span>
+        <span class="s2">"normal_allele_a"</span><span class="p">,</span>
+        <span class="s2">"normal_allele_b"</span><span class="p">,</span>
+        <span class="s2">"tumor_allele_a"</span><span class="p">,</span>
+        <span class="s2">"tumor_allele_b"</span><span class="p">,</span>
     <span class="p">]</span>
     <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">allele_cols</span><span class="p">:</span>
-        <span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_numeric</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">errors</span><span class="o">=</span><span class="s2">&quot;coerce&quot;</span><span class="p">)</span>
+        <span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">to_numeric</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"coerce"</span><span class="p">)</span>
 
     <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">dropna</span><span class="p">(</span><span class="n">subset</span><span class="o">=</span><span class="n">allele_cols</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">df</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">df</span><span class="o">.</span><span class="n">empty</span> <span class="ow">and</span> <span class="s2">"potential_loh"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">()</span>
 
     <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="n">allele_cols</span><span class="p">:</span>
         <span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
 
+    <span class="n">loh_counts</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="s2">"potential_loh"</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+        <span class="n">loh_mask</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"potential_loh"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">object</span><span class="p">)</span><span class="o">.</span><span class="n">map</span><span class="p">(</span>
+            <span class="k">lambda</span> <span class="n">value</span><span class="p">:</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">bool</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">bool_</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">bool</span><span class="p">)</span>
+        <span class="n">loh_counts</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">loh_mask</span><span class="p">]</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"sample"</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">observed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+        <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="o">~</span><span class="n">loh_mask</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+
     <span class="c1"># Create phased mask once</span>
-    <span class="k">if</span> <span class="s2">&quot;genotype_separator&quot;</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
-        <span class="n">phased_mask</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;genotype_separator&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">&quot;|&quot;</span><span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"genotype_separator"</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+        <span class="n">phased_mask</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"genotype_separator"</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">phased_mask</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="kc">False</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">)</span>
 
     <span class="c1"># Prepare output columns</span>
-    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
-    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
-    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;ref_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
-    <span class="n">df</span><span class="p">[</span><span class="s2">&quot;ref_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">"change_a"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">"change_b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">"ref_a"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
+    <span class="n">df</span><span class="p">[</span><span class="s2">"ref_b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">NA</span>
 
     <span class="c1"># --- Phased rows: compare alleles by position ---</span>
     <span class="n">phased_idx</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">[</span><span class="n">phased_mask</span><span class="p">]</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">phased_idx</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;change_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;tumor_allele_a&quot;</span><span class="p">]</span> <span class="o">-</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;normal_allele_a&quot;</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"change_a"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"tumor_allele_a"</span><span class="p">]</span> <span class="o">-</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"normal_allele_a"</span><span class="p">]</span>
         <span class="p">)</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;change_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;tumor_allele_b&quot;</span><span class="p">]</span> <span class="o">-</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"change_b"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"tumor_allele_b"</span><span class="p">]</span> <span class="o">-</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"normal_allele_b"</span><span class="p">]</span>
         <span class="p">)</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;ref_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;normal_allele_a&quot;</span><span class="p">]</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;ref_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"ref_a"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"normal_allele_a"</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"ref_b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">phased_idx</span><span class="p">,</span> <span class="s2">"normal_allele_b"</span><span class="p">]</span>
 
-    <span class="c1"># --- Unphased rows: sort allele pairs before comparison ---</span>
+    <span class="c1"># --- Unphased rows: match shared lengths before inferring changes ---</span>
     <span class="n">unphased_idx</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">[</span><span class="o">~</span><span class="n">phased_mask</span><span class="p">]</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">unphased_idx</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
         <span class="n">normal_pairs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span>
-            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;normal_allele_a&quot;</span><span class="p">,</span> <span class="s2">&quot;normal_allele_b&quot;</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span>
+            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="p">[</span><span class="s2">"normal_allele_a"</span><span class="p">,</span> <span class="s2">"normal_allele_b"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span>
             <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">tumor_pairs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span>
-            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;tumor_allele_a&quot;</span><span class="p">,</span> <span class="s2">&quot;tumor_allele_b&quot;</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span>
+            <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="p">[</span><span class="s2">"tumor_allele_a"</span><span class="p">,</span> <span class="s2">"tumor_allele_b"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">(),</span>
             <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
         <span class="p">)</span>
 
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">&quot;ref_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">&quot;ref_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">&quot;change_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">tumor_pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
-        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">&quot;change_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">tumor_pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span>
-    <span class="c1"># Use nullable integer dtype</span>
-    <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">&quot;change_a&quot;</span><span class="p">,</span> <span class="s2">&quot;change_b&quot;</span><span class="p">,</span> <span class="s2">&quot;ref_a&quot;</span><span class="p">,</span> <span class="s2">&quot;ref_b&quot;</span><span class="p">]:</span>
-        <span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;Int64&quot;</span><span class="p">)</span>
+        <span class="c1"># The two orders cover every diploid pairing. Maximizing exact matches</span>
+        <span class="c1"># pairs shared lengths one copy at a time. Keep sorted order on ties.</span>
+        <span class="n">reversed_tumor_pairs</span> <span class="o">=</span> <span class="n">tumor_pairs</span><span class="p">[:,</span> <span class="p">::</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">sorted_matches</span> <span class="o">=</span> <span class="p">(</span><span class="n">normal_pairs</span> <span class="o">==</span> <span class="n">tumor_pairs</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">reversed_matches</span> <span class="o">=</span> <span class="p">(</span><span class="n">normal_pairs</span> <span class="o">==</span> <span class="n">reversed_tumor_pairs</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">use_reversed</span> <span class="o">=</span> <span class="n">reversed_matches</span> <span class="o">&gt;</span> <span class="n">sorted_matches</span>
+        <span class="n">tumor_pairs</span><span class="p">[</span><span class="n">use_reversed</span><span class="p">]</span> <span class="o">=</span> <span class="n">reversed_tumor_pairs</span><span class="p">[</span><span class="n">use_reversed</span><span class="p">]</span>
 
-    <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="o">~</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_a&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_b&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="mi">0</span><span class="p">))]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">"ref_a"</span><span class="p">]</span> <span class="o">=</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">"ref_b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">"change_a"</span><span class="p">]</span> <span class="o">=</span> <span class="n">tumor_pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+        <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">unphased_idx</span><span class="p">,</span> <span class="s2">"change_b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">tumor_pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">normal_pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span>
+    <span class="c1"># Use nullable integer dtype</span>
+    <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"change_a"</span><span class="p">,</span> <span class="s2">"change_b"</span><span class="p">,</span> <span class="s2">"ref_a"</span><span class="p">,</span> <span class="s2">"ref_b"</span><span class="p">]:</span>
+        <span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">]</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="n">col</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"Int64"</span><span class="p">)</span>
+
+    <span class="n">df</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="o">~</span><span class="p">(</span><span class="n">df</span><span class="p">[</span><span class="s2">"change_a"</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="n">df</span><span class="p">[</span><span class="s2">"change_b"</span><span class="p">]</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="mi">0</span><span class="p">))]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
     <span class="c1"># Fallback: no features selected -&gt; just count mutations per sample</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">ru_length</span> <span class="ow">and</span> <span class="n">ru</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ref_length</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">change</span><span class="p">:</span>
-        <span class="n">df</span><span class="p">[</span><span class="s2">&quot;event_a&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_a&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
-        <span class="n">df</span><span class="p">[</span><span class="s2">&quot;event_b&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_b&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+        <span class="n">df</span><span class="p">[</span><span class="s2">"event_a"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"change_a"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+        <span class="n">df</span><span class="p">[</span><span class="s2">"event_b"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"change_b"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="p">(</span>
-            <span class="n">df</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">mutation_count</span><span class="o">=</span><span class="n">df</span><span class="p">[</span><span class="s2">&quot;event_a&quot;</span><span class="p">]</span> <span class="o">+</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;event_b&quot;</span><span class="p">])</span>
-            <span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">&quot;sample&quot;</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="s2">&quot;mutation_count&quot;</span><span class="p">]</span>
+        <span class="n">mutation_counts</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">df</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">mutation_count</span><span class="o">=</span><span class="n">df</span><span class="p">[</span><span class="s2">"event_a"</span><span class="p">]</span> <span class="o">+</span> <span class="n">df</span><span class="p">[</span><span class="s2">"event_b"</span><span class="p">])</span>
+            <span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"sample"</span><span class="p">,</span> <span class="n">sort</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="s2">"mutation_count"</span><span class="p">]</span>
             <span class="o">.</span><span class="n">sum</span><span class="p">()</span>
             <span class="o">.</span><span class="n">to_frame</span><span class="p">()</span>
         <span class="p">)</span>
+        <span class="k">return</span> <span class="n">_add_loh_counts</span><span class="p">(</span><span class="n">mutation_counts</span><span class="p">,</span> <span class="n">loh_counts</span><span class="p">)</span>
 
     <span class="c1"># Build motif-derived components once</span>
-    <span class="n">motif</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="n">motif_col</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;string&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
+    <span class="n">motif</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="n">motif_col</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"string"</span><span class="p">)</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
 
-    <span class="n">valid_motif</span> <span class="o">=</span> <span class="n">motif</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">motif</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="s2">&quot;&quot;</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">ru</span> <span class="o">==</span> <span class="s2">&quot;class&quot;</span><span class="p">:</span>
+    <span class="n">valid_motif</span> <span class="o">=</span> <span class="n">motif</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span> <span class="o">&amp;</span> <span class="n">motif</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ru</span> <span class="o">==</span> <span class="s2">"class"</span><span class="p">:</span>
         <span class="n">motif_component</span> <span class="o">=</span> <span class="n">motif</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">motif_base_class</span><span class="p">)</span>
         <span class="n">valid_motif</span> <span class="o">&amp;=</span> <span class="n">motif_component</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
-    <span class="k">elif</span> <span class="n">ru</span> <span class="o">==</span> <span class="s2">&quot;ru&quot;</span><span class="p">:</span>
+    <span class="k">elif</span> <span class="n">ru</span> <span class="o">==</span> <span class="s2">"ru"</span><span class="p">:</span>
         <span class="n">motif_component</span> <span class="o">=</span> <span class="n">motif</span>
         <span class="n">valid_motif</span> <span class="o">&amp;=</span> <span class="n">motif</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
     <span class="k">elif</span> <span class="n">ru</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">motif_component</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">NA</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;object&quot;</span><span class="p">)</span>
+        <span class="n">motif_component</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">NA</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"object"</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">&quot;ru must be one of: None, &#39;class&#39;, &#39;ru&#39;.&quot;</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"ru must be one of: None, 'class', 'ru'."</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">ru_length</span><span class="p">:</span>
-        <span class="n">motif_len_component</span> <span class="o">=</span> <span class="s2">&quot;LEN&quot;</span> <span class="o">+</span> <span class="n">motif</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">len</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;Int64&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;string&quot;</span><span class="p">)</span>
+        <span class="n">motif_len_component</span> <span class="o">=</span> <span class="s2">"LEN"</span> <span class="o">+</span> <span class="n">motif</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">len</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"Int64"</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"string"</span><span class="p">)</span>
         <span class="n">valid_motif</span> <span class="o">&amp;=</span> <span class="n">motif</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="n">motif_len_component</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">NA</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;object&quot;</span><span class="p">)</span>
+        <span class="n">motif_len_component</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">NA</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"object"</span><span class="p">)</span>
 
     <span class="c1"># Create long format first, then build features vectorized</span>
-    <span class="n">left</span> <span class="o">=</span> <span class="n">df</span><span class="p">[[</span><span class="s2">&quot;sample&quot;</span><span class="p">]]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    <span class="n">left</span><span class="p">[</span><span class="s2">&quot;motif_valid&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">valid_motif</span>
-    <span class="n">left</span><span class="p">[</span><span class="s2">&quot;motif_component&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_component</span>
-    <span class="n">left</span><span class="p">[</span><span class="s2">&quot;motif_len_component&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_len_component</span>
-    <span class="n">left</span><span class="p">[</span><span class="s2">&quot;ref&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;ref_a&quot;</span><span class="p">]</span>
-    <span class="n">left</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_a&quot;</span><span class="p">]</span>
+    <span class="n">left</span> <span class="o">=</span> <span class="n">df</span><span class="p">[[</span><span class="s2">"sample"</span><span class="p">]]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+    <span class="n">left</span><span class="p">[</span><span class="s2">"motif_valid"</span><span class="p">]</span> <span class="o">=</span> <span class="n">valid_motif</span>
+    <span class="n">left</span><span class="p">[</span><span class="s2">"motif_component"</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_component</span>
+    <span class="n">left</span><span class="p">[</span><span class="s2">"motif_len_component"</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_len_component</span>
+    <span class="n">left</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"ref_a"</span><span class="p">]</span>
+    <span class="n">left</span><span class="p">[</span><span class="s2">"delta"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"change_a"</span><span class="p">]</span>
 
-    <span class="n">right</span> <span class="o">=</span> <span class="n">df</span><span class="p">[[</span><span class="s2">&quot;sample&quot;</span><span class="p">]]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    <span class="n">right</span><span class="p">[</span><span class="s2">&quot;motif_valid&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">valid_motif</span>
-    <span class="n">right</span><span class="p">[</span><span class="s2">&quot;motif_component&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_component</span>
-    <span class="n">right</span><span class="p">[</span><span class="s2">&quot;motif_len_component&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_len_component</span>
-    <span class="n">right</span><span class="p">[</span><span class="s2">&quot;ref&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;ref_b&quot;</span><span class="p">]</span>
-    <span class="n">right</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">&quot;change_b&quot;</span><span class="p">]</span>
+    <span class="n">right</span> <span class="o">=</span> <span class="n">df</span><span class="p">[[</span><span class="s2">"sample"</span><span class="p">]]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+    <span class="n">right</span><span class="p">[</span><span class="s2">"motif_valid"</span><span class="p">]</span> <span class="o">=</span> <span class="n">valid_motif</span>
+    <span class="n">right</span><span class="p">[</span><span class="s2">"motif_component"</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_component</span>
+    <span class="n">right</span><span class="p">[</span><span class="s2">"motif_len_component"</span><span class="p">]</span> <span class="o">=</span> <span class="n">motif_len_component</span>
+    <span class="n">right</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"ref_b"</span><span class="p">]</span>
+    <span class="n">right</span><span class="p">[</span><span class="s2">"delta"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"change_b"</span><span class="p">]</span>
 
     <span class="n">df_long</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">concat</span><span class="p">([</span><span class="n">left</span><span class="p">,</span> <span class="n">right</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">ignore_index</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
     <span class="c1"># Validity mask</span>
-    <span class="n">keep</span> <span class="o">=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;motif_valid&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">keep</span> <span class="o">=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">"motif_valid"</span><span class="p">]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">ref_length</span><span class="p">:</span>
-        <span class="n">keep</span> <span class="o">&amp;=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;ref&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
+        <span class="n">keep</span> <span class="o">&amp;=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
 
     <span class="k">if</span> <span class="n">change</span><span class="p">:</span>
-        <span class="n">keep</span> <span class="o">&amp;=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
-        <span class="n">keep</span> <span class="o">&amp;=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">keep</span> <span class="o">&amp;=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">"delta"</span><span class="p">]</span><span class="o">.</span><span class="n">notna</span><span class="p">()</span>
+        <span class="n">keep</span> <span class="o">&amp;=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">"delta"</span><span class="p">]</span><span class="o">.</span><span class="n">ne</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 
     <span class="n">df_long</span> <span class="o">=</span> <span class="n">df_long</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 
-    <span class="c1"># If no valid features remain, return empty DataFrame</span>
+    <span class="c1"># An empty repeat-length matrix can still have LOH counts.</span>
     <span class="k">if</span> <span class="n">df_long</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">_add_loh_counts</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(),</span> <span class="n">loh_counts</span><span class="p">)</span>
     <span class="c1"># Build feature strings from enabled components</span>
     <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
 
     <span class="k">if</span> <span class="n">ru_length</span><span class="p">:</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;motif_len_component&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;string&quot;</span><span class="p">))</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df_long</span><span class="p">[</span><span class="s2">"motif_len_component"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"string"</span><span class="p">))</span>
 
-    <span class="k">if</span> <span class="n">ru</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">&quot;class&quot;</span><span class="p">,</span> <span class="s2">&quot;ru&quot;</span><span class="p">}:</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;motif_component&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;string&quot;</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">ru</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"class"</span><span class="p">,</span> <span class="s2">"ru"</span><span class="p">}:</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df_long</span><span class="p">[</span><span class="s2">"motif_component"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"string"</span><span class="p">))</span>
 
     <span class="k">if</span> <span class="n">ref_length</span><span class="p">:</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;ref&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;Int64&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;string&quot;</span><span class="p">))</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">df_long</span><span class="p">[</span><span class="s2">"ref"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"Int64"</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"string"</span><span class="p">))</span>
 
     <span class="k">if</span> <span class="n">change</span><span class="p">:</span>
-        <span class="n">delta_int</span> <span class="o">=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;delta&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">&quot;Int64&quot;</span><span class="p">)</span>
+        <span class="n">delta_int</span> <span class="o">=</span> <span class="n">df_long</span><span class="p">[</span><span class="s2">"delta"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"Int64"</span><span class="p">)</span>
         <span class="n">delta_str</span> <span class="o">=</span> <span class="n">delta_int</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">str</span><span class="p">)</span>
-        <span class="n">delta_str</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">delta_int</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">&quot;+&quot;</span> <span class="o">+</span> <span class="n">delta_str</span><span class="p">,</span> <span class="n">delta_str</span><span class="p">)</span>
-        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">delta_str</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df_long</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">&quot;string&quot;</span><span class="p">))</span>
+        <span class="n">delta_str</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">delta_int</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"+"</span> <span class="o">+</span> <span class="n">delta_str</span><span class="p">,</span> <span class="n">delta_str</span><span class="p">)</span>
+        <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">Series</span><span class="p">(</span><span class="n">delta_str</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="n">df_long</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"string"</span><span class="p">))</span>
 
     <span class="k">if</span> <span class="ow">not</span> <span class="n">parts</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="s2">&quot;At least one feature component must be enabled: &quot;</span>
-            <span class="s2">&quot;ru_length, ru, ref_length, or change.&quot;</span>
+            <span class="s2">"At least one feature component must be enabled: "</span>
+            <span class="s2">"ru_length, ru, ref_length, or change."</span>
         <span class="p">)</span>
 
     <span class="n">feature</span> <span class="o">=</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
-        <span class="n">feature</span> <span class="o">=</span> <span class="n">feature</span> <span class="o">+</span> <span class="s2">&quot;_&quot;</span> <span class="o">+</span> <span class="n">p</span>
+        <span class="n">feature</span> <span class="o">=</span> <span class="n">feature</span> <span class="o">+</span> <span class="s2">"_"</span> <span class="o">+</span> <span class="n">p</span>
 
-    <span class="n">df_long</span><span class="p">[</span><span class="s2">&quot;mutation_type&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="n">feature</span>
+    <span class="n">df_long</span><span class="p">[</span><span class="s2">"mutation_type"</span><span class="p">]</span> <span class="o">=</span> <span class="n">feature</span>
 
     <span class="n">mutation_counts</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">df_long</span><span class="o">.</span><span class="n">groupby</span><span class="p">([</span><span class="s2">&quot;sample&quot;</span><span class="p">,</span> <span class="s2">&quot;mutation_type&quot;</span><span class="p">],</span> <span class="n">sort</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">df_long</span><span class="o">.</span><span class="n">groupby</span><span class="p">([</span><span class="s2">"sample"</span><span class="p">,</span> <span class="s2">"mutation_type"</span><span class="p">],</span> <span class="n">sort</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="o">.</span><span class="n">size</span><span class="p">()</span>
         <span class="o">.</span><span class="n">unstack</span><span class="p">(</span><span class="n">fill_value</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
         <span class="o">.</span><span class="n">sort_index</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
         <span class="o">.</span><span class="n">sort_index</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
     <span class="p">)</span>
 
-    <span class="k">return</span> <span class="n">mutation_counts</span></div>
+    <span class="k">return</span> <span class="n">_add_loh_counts</span><span class="p">(</span><span class="n">mutation_counts</span><span class="p">,</span> <span class="n">loh_counts</span><span class="p">)</span></div>
 
 </pre></div>
 

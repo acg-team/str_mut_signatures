@@ -46,13 +46,13 @@
 <li class="toctree-l1"><a class="reference internal" href="main.html">Main functionality</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Command-line interface</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#str-mut-signatures">str_mut_signatures</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.cli-create_parser-positional-arguments">Positional Arguments</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.cli-create_parser-named-arguments">Named Arguments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures-positional-arguments">Positional Arguments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures-named-arguments">Named Arguments</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#Sub-commands">Sub-commands</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#extract">extract</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#filter">filter</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#nmf">nmf</a></li>
-<li class="toctree-l4"><a class="reference internal" href="#project">project</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#str_mut_signatures-build_mutation_matrix">build_mutation_matrix</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#str_mut_signatures-filter">filter</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#str_mut_signatures-nmf">nmf</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#str_mut_signatures-project">project</a></li>
 </ul>
 </li>
 </ul>
@@ -91,21 +91,21 @@
 <h2>str_mut_signatures<a class="headerlink" href="#str-mut-signatures" title="Link to this heading"></a></h2>
 <p><p>STR mutation signature analysis from paired tumor–normal VCF files.</p>
 </p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">usage</span><span class="p">:</span> <span class="n">str_mut_signatures</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">v</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">version</span><span class="p">]</span>
-                          <span class="p">{</span><span class="n">extract</span><span class="p">,</span><span class="nb">filter</span><span class="p">,</span><span class="n">nmf</span><span class="p">,</span><span class="n">project</span><span class="p">}</span> <span class="o">...</span>
+<div class="highlight-default notranslate" id="str_mut_signatures"><div class="highlight"><pre><span></span><span class="n">usage</span><span class="p">:</span> <span class="n">str_mut_signatures</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">v</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">version</span><span class="p">]</span>
+                          <span class="p">{</span><span class="n">build_mutation_matrix</span><span class="p">,</span><span class="nb">filter</span><span class="p">,</span><span class="n">nmf</span><span class="p">,</span><span class="n">project</span><span class="p">}</span> <span class="o">...</span>
 </pre></div>
 </div>
-<section id="str_mut_signatures.cli-create_parser-positional-arguments">
-<h3>Positional Arguments<a class="headerlink" href="#str_mut_signatures.cli-create_parser-positional-arguments" title="Link to this heading"></a></h3>
+<section id="str_mut_signatures-positional-arguments">
+<span id="str_mut_signatures.cli-create_parser-positional-arguments"></span><h3>Positional Arguments<a class="headerlink" href="#str_mut_signatures-positional-arguments" title="Link to this heading"></a></h3>
 <dl class="option-list">
 <dt><kbd>command</kbd></dt>
-<dd><p>Possible choices: extract, filter, nmf, project</p>
+<dd><p>Possible choices: build_mutation_matrix, filter, nmf, project</p>
 <p>Subcommands</p>
 </dd>
 </dl>
 </section>
-<section id="str_mut_signatures.cli-create_parser-named-arguments">
-<h3>Named Arguments<a class="headerlink" href="#str_mut_signatures.cli-create_parser-named-arguments" title="Link to this heading"></a></h3>
+<section id="str_mut_signatures-named-arguments">
+<span id="str_mut_signatures.cli-create_parser-named-arguments"></span><h3>Named Arguments<a class="headerlink" href="#str_mut_signatures-named-arguments" title="Link to this heading"></a></h3>
 <dl class="option-list">
 <dt><kbd>-v, --verbose</kbd></dt>
 <dd><p>Enable verbose logging</p>
@@ -118,16 +118,19 @@
 </section>
 <section id="Sub-commands">
 <h3>Sub-commands<a class="headerlink" href="#Sub-commands" title="Link to this heading"></a></h3>
-<section id="extract">
-<h4>extract<a class="headerlink" href="#extract" title="Link to this heading"></a></h4>
-<p>Extract somatic STR mutation counts from paired tumor–normal VCF files.</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">str_mut_signatures</span> <span class="n">extract</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="o">--</span><span class="n">vcf</span><span class="o">-</span><span class="nb">dir</span> <span class="n">VCF_DIR</span> <span class="o">--</span><span class="n">out</span><span class="o">-</span><span class="n">matrix</span> <span class="n">OUT_MATRIX</span>
-                           <span class="p">[</span><span class="o">--</span><span class="n">ru</span><span class="o">-</span><span class="n">length</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">ru</span> <span class="p">{</span><span class="n">class</span><span class="p">,</span><span class="n">ru</span><span class="p">}]</span> <span class="p">[</span><span class="o">--</span><span class="n">ref</span><span class="o">-</span><span class="n">length</span><span class="p">]</span>
-                           <span class="p">[</span><span class="o">--</span><span class="n">change</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">n</span><span class="o">-</span><span class="n">jobs</span> <span class="n">N_JOBS</span><span class="p">]</span>
+<section id="str_mut_signatures-build_mutation_matrix">
+<span id="build_mutation_matrix"></span><h4>build_mutation_matrix<a class="headerlink" href="#str_mut_signatures-build_mutation_matrix" title="Link to this heading"></a></h4>
+<p>Build a somatic STR mutation count matrix from paired tumor–normal VCF files.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">str_mut_signatures</span> <span class="n">build_mutation_matrix</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="o">--</span><span class="n">vcf</span><span class="o">-</span><span class="nb">dir</span> <span class="n">VCF_DIR</span> <span class="o">--</span><span class="n">out</span><span class="o">-</span><span class="n">matrix</span>
+                                         <span class="n">OUT_MATRIX</span> <span class="p">[</span><span class="o">--</span><span class="n">ru</span><span class="o">-</span><span class="n">length</span><span class="p">]</span>
+                                         <span class="p">[</span><span class="o">--</span><span class="n">ru</span> <span class="p">{</span><span class="n">class</span><span class="p">,</span><span class="n">ru</span><span class="p">}]</span> <span class="p">[</span><span class="o">--</span><span class="n">ref</span><span class="o">-</span><span class="n">length</span><span class="p">]</span>
+                                         <span class="p">[</span><span class="o">--</span><span class="n">change</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">n</span><span class="o">-</span><span class="n">jobs</span> <span class="n">N_JOBS</span><span class="p">]</span>
+                                         <span class="p">[</span><span class="o">--</span><span class="n">quality</span><span class="o">-</span><span class="n">config</span> <span class="n">PATH</span><span class="p">]</span>
+                                         <span class="p">[</span><span class="o">--</span><span class="n">quality</span><span class="o">-</span><span class="n">report</span> <span class="n">PATH</span><span class="p">]</span>
 </pre></div>
 </div>
-<section id="named-arguments">
-<h5>Named Arguments<a class="headerlink" href="#named-arguments" title="Link to this heading"></a></h5>
+<section id="str_mut_signatures-build_mutation_matrix-named-arguments">
+<span id="-named-arguments"></span><h5>Named Arguments<a class="headerlink" href="#str_mut_signatures-build_mutation_matrix-named-arguments" title="Link to this heading"></a></h5>
 <dl class="option-list">
 <dt><kbd>--vcf-dir</kbd></dt>
 <dd><p>Directory with STR-annotated, paired tumor–normal VCF files.</p>
@@ -156,9 +159,20 @@
 </dd>
 </dl>
 </section>
+<section id="str_mut_signatures-build_mutation_matrix-vcf-filtering">
+<span id="-vcf-filtering"></span><h5>VCF filtering<a class="headerlink" href="#str_mut_signatures-build_mutation_matrix-vcf-filtering" title="Link to this heading"></a></h5>
+<dl class="option-list">
+<dt><kbd>--quality-config</kbd></dt>
+<dd><p>Enable VCF filtering with a JSON quality configuration.</p>
+</dd>
+<dt><kbd>--quality-report</kbd></dt>
+<dd><p>Write a JSON report with summary counts and per-record rejection reasons.</p>
+</dd>
+</dl>
 </section>
-<section id="filter">
-<h4>filter<a class="headerlink" href="#filter" title="Link to this heading"></a></h4>
+</section>
+<section id="str_mut_signatures-filter">
+<span id="filter"></span><h4>filter<a class="headerlink" href="#str_mut_signatures-filter" title="Link to this heading"></a></h4>
 <p>Filter a STR mutation count matrix using different heuristics.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">str_mut_signatures</span> <span class="nb">filter</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="o">--</span><span class="n">matrix</span> <span class="n">MATRIX</span> <span class="o">--</span><span class="n">out</span><span class="o">-</span><span class="n">matrix</span> <span class="n">OUT_MATRIX</span>
                           <span class="p">[</span><span class="o">--</span><span class="n">feature</span><span class="o">-</span><span class="n">method</span> <span class="p">{</span><span class="n">manual</span><span class="p">,</span><span class="n">elbow</span><span class="p">,</span><span class="n">percentile</span><span class="p">}]</span>
@@ -168,8 +182,8 @@
                           <span class="p">[</span><span class="o">--</span><span class="n">feature</span><span class="o">-</span><span class="n">percentile</span> <span class="n">FEATURE_PERCENTILE</span><span class="p">]</span>
 </pre></div>
 </div>
-<section id="named-arguments_repeat1">
-<h5>Named Arguments<a class="headerlink" href="#named-arguments_repeat1" title="Link to this heading"></a></h5>
+<section id="str_mut_signatures-filter-named-arguments">
+<span id="-named-arguments_repeat1"></span><h5>Named Arguments<a class="headerlink" href="#str_mut_signatures-filter-named-arguments" title="Link to this heading"></a></h5>
 <dl class="option-list">
 <dt><kbd>--matrix</kbd></dt>
 <dd><p>Input TSV count matrix (samples x STR mutation features).</p>
@@ -201,8 +215,8 @@
 </dl>
 </section>
 </section>
-<section id="nmf">
-<h4>nmf<a class="headerlink" href="#nmf" title="Link to this heading"></a></h4>
+<section id="str_mut_signatures-nmf">
+<span id="nmf"></span><h4>nmf<a class="headerlink" href="#str_mut_signatures-nmf" title="Link to this heading"></a></h4>
 <p>Run NMF-based STR mutation signature decomposition on a count matrix.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">str_mut_signatures</span> <span class="n">nmf</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="o">--</span><span class="n">matrix</span> <span class="n">MATRIX</span> <span class="o">--</span><span class="n">outdir</span> <span class="n">OUTDIR</span> <span class="o">--</span><span class="n">n</span><span class="o">-</span><span class="n">signatures</span>
                        <span class="n">N_SIGNATURES</span> <span class="p">[</span><span class="o">--</span><span class="nb">max</span><span class="o">-</span><span class="nb">iter</span> <span class="n">MAX_ITER</span><span class="p">]</span>
@@ -211,8 +225,8 @@
                        <span class="p">[</span><span class="o">--</span><span class="n">l1</span><span class="o">-</span><span class="n">ratio</span> <span class="n">L1_RATIO</span><span class="p">]</span>
 </pre></div>
 </div>
-<section id="named-arguments_repeat2">
-<h5>Named Arguments<a class="headerlink" href="#named-arguments_repeat2" title="Link to this heading"></a></h5>
+<section id="str_mut_signatures-nmf-named-arguments">
+<span id="-named-arguments_repeat2"></span><h5>Named Arguments<a class="headerlink" href="#str_mut_signatures-nmf-named-arguments" title="Link to this heading"></a></h5>
 <dl class="option-list">
 <dt><kbd>--matrix</kbd></dt>
 <dd><p>Input TSV count matrix (samples x STR mutation features).</p>
@@ -250,15 +264,15 @@
 </dl>
 </section>
 </section>
-<section id="project">
-<h4>project<a class="headerlink" href="#project" title="Link to this heading"></a></h4>
+<section id="str_mut_signatures-project">
+<span id="project"></span><h4>project<a class="headerlink" href="#str_mut_signatures-project" title="Link to this heading"></a></h4>
 <p>Given a new count matrix and an existing NMF result directory, compute exposures of new samples to the learned signatures.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">str_mut_signatures</span> <span class="n">project</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="o">--</span><span class="n">matrix</span> <span class="n">MATRIX</span> <span class="o">--</span><span class="n">nmf</span><span class="o">-</span><span class="nb">dir</span> <span class="n">NMF_DIR</span>
                            <span class="o">--</span><span class="n">out</span><span class="o">-</span><span class="n">exposures</span> <span class="n">OUT_EXPOSURES</span>
 </pre></div>
 </div>
-<section id="named-arguments_repeat3">
-<h5>Named Arguments<a class="headerlink" href="#named-arguments_repeat3" title="Link to this heading"></a></h5>
+<section id="str_mut_signatures-project-named-arguments">
+<span id="-named-arguments_repeat3"></span><h5>Named Arguments<a class="headerlink" href="#str_mut_signatures-project-named-arguments" title="Link to this heading"></a></h5>
 <dl class="option-list">
 <dt><kbd>--matrix</kbd></dt>
 <dd><p>Input TSV count matrix for NEW samples (samples x features).</p>
@@ -275,8 +289,11 @@
 </section>
 <p><p>Examples:</p>
 <blockquote>
-<div><p># 1) Extract somatic STR mutation counts from paired tumor–normal VCFs
-str_mut_signatures extract     –vcf-dir data/vcfs     –out-matrix counts_len.tsv     –ru-length     –ref-length     –change</p>
+<div><p># 1) Build a somatic STR mutation count matrix from paired tumor–normal VCFs
+str_mut_signatures build_mutation_matrix </p>
+<blockquote>
+<div><p>–vcf-dir data/vcfs –out-matrix counts_len.tsv –ru-length –ref-length –change</p>
+</div></blockquote>
 <p># 2) Filter a count matrix (feature-level filtering)
 str_mut_signatures filter </p>
 <blockquote>
@@ -293,9 +310,9 @@ str_mut_signatures project </p>
 <div><p>–matrix new_counts.tsv –nmf-dir nmf_results –out-exposures new_exposures.tsv</p>
 </div></blockquote>
 <p># Enable verbose logging
-str_mut_signatures extract </p>
+str_mut_signatures –verbose build_mutation_matrix </p>
 <blockquote>
-<div><p>–vcf-dir data/vcfs/ –out-matrix counts_len1.tsv –ru-length –ref-length –change –verbose</p>
+<div><p>–vcf-dir data/vcfs/ –out-matrix counts_len1.tsv –ru-length –ref-length –change</p>
 </div></blockquote>
 </div></blockquote>
 </p>

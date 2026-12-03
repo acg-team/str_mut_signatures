@@ -46,6 +46,31 @@
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Main functionality</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#str_mut_signatures.parse_vcf_files"><code class="docutils literal notranslate"><span class="pre">parse_vcf_files()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_dp"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.gangstr_min_dp</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_q"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.gangstr_min_q</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_enclosing_reads"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.gangstr_min_enclosing_reads</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_het_balance"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.gangstr_min_het_balance</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.constrain_min_dp"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.constrain_min_dp</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.constrain_require_ft"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.constrain_require_ft</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.constrain_min_spanning_reads"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.constrain_min_spanning_reads</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.constrain_min_het_balance"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.constrain_min_het_balance</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.annotated_min_dp"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.annotated_min_dp</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.annotated_min_gq"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.annotated_min_gq</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.annotated_min_allele_reads"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.annotated_min_allele_reads</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.annotated_min_het_balance"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.annotated_min_het_balance</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.min_locus_callability"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.min_locus_callability</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.filter_by_pass"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.filter_by_pass</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.filter_by_perfect"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.filter_by_perfect</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.filter_by_sample_quality"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.filter_by_sample_quality</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.loh"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.loh</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig.from_file"><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.from_file()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#str_mut_signatures.LOHConfig"><code class="docutils literal notranslate"><span class="pre">LOHConfig</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#str_mut_signatures.LOHConfig.snp_window_bp"><code class="docutils literal notranslate"><span class="pre">LOHConfig.snp_window_bp</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#str_mut_signatures.save_counts_matrix"><code class="docutils literal notranslate"><span class="pre">save_counts_matrix()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#str_mut_signatures.process_vcf_to_rows"><code class="docutils literal notranslate"><span class="pre">process_vcf_to_rows()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#str_mut_signatures.build_mutation_matrix"><code class="docutils literal notranslate"><span class="pre">build_mutation_matrix()</span></code></a></li>
@@ -105,46 +130,132 @@
 Provides both library and CLI interfaces.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="str_mut_signatures.parse_vcf_files">
-<span class="sig-prename descclassname"><span class="pre">str_mut_signatures.</span></span><span class="sig-name descname"><span class="pre">parse_vcf_files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">input_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_pass</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_perfect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_jobs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span></span></span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/extract_mutations.html#parse_vcf_files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.parse_vcf_files" title="Link to this definition"></a></dt>
-<dd><p>Process all VCF (<code class="docutils literal notranslate"><span class="pre">.vcf</span></code> / <code class="docutils literal notranslate"><span class="pre">.vcf.gz</span></code>) files in a directory into a DataFrame.</p>
-<p>Supports GangSTR and conSTRain STR-annotated VCFs, as well as VCFs annotated
-with <code class="docutils literal notranslate"><span class="pre">strvcf_annotator</span></code>.</p>
-<p>If a file causes an error, it is skipped and a message is printed.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>input_dir</strong> (<em>str</em><em> or </em><em>pathlib.Path</em>) – Directory containing <code class="docutils literal notranslate"><span class="pre">.vcf</span></code> or <code class="docutils literal notranslate"><span class="pre">.vcf.gz</span></code> files.</p></li>
-<li><p><strong>filter_by_pass</strong> (<em>bool</em><em>, </em><em>optional</em>) – If <code class="docutils literal notranslate"><span class="pre">True</span></code>, keep only records with <code class="docutils literal notranslate"><span class="pre">FILTER</span> <span class="pre">==</span> <span class="pre">&quot;PASS&quot;</span></code>.</p></li>
-<li><p><strong>filter_by_perfect</strong> (<em>bool</em><em>, </em><em>optional</em>) – If <code class="docutils literal notranslate"><span class="pre">True</span></code>, keep only records with <code class="docutils literal notranslate"><span class="pre">INFO/PERFECT</span> <span class="pre">!=</span> <span class="pre">&quot;FALSE&quot;</span></code> when present.</p></li>
-<li><p><strong>n_jobs</strong> (<em>int</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – <p>Number of parallel worker processes to use for parsing files.</p>
-<ul>
-<li><p>If <code class="docutils literal notranslate"><span class="pre">None</span></code> (default), uses all available CPU cores.</p></li>
-</ul>
-</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><p>Parsed STR records concatenated across all input files.</p>
-<p>Columns:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">sample</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">tmp_id</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">tumor_allele_a</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">tumor_allele_b</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">normal_allele_a</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">normal_allele_b</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">end</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">period</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">ref</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">motif</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">genotype_separator</span></code></p></li>
-</ul>
-</p>
-</dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>pandas.DataFrame</p>
-</dd>
-</dl>
+<span class="sig-prename descclassname"><span class="pre">str_mut_signatures.</span></span><span class="sig-name descname"><span class="pre">parse_vcf_files</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">input_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_jobs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quality_filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig" title="str_mut_signatures.extract_tally.quality.QualityFilterConfig"><span class="pre">QualityFilterConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_quality_report</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">DataFrame</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/extract_mutations.html#parse_vcf_files"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.parse_vcf_files" title="Link to this definition"></a></dt>
+<dd><p>Extract tumor–normal STR changes from paired VCFs in a directory.</p>
+<p>Each successfully parsed .vcf or .vcf.gz contributes one pair to the
+callability denominator. Eligible unchanged calls count toward the
+numerator, and absent records contribute only to the denominator.
+Unreadable or invalid files are skipped with a warning.</p>
+<p>Optional filtering is disabled unless a QualityFilterConfig is supplied.
+With return_quality_report=True, return (mutations, report).
+The report contains aggregate counts and per-record diagnostics,
+including eligibility, rejection reasons, and cohort callability.
+With LOH counting enabled, the mutation table includes a potential_loh column.
+Set n_jobs to 1 for sequential processing. The default uses CPU count.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">str_mut_signatures.</span></span><span class="sig-name descname"><span class="pre">QualityFilterConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">gangstr_min_dp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">25</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gangstr_min_q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.95</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gangstr_min_enclosing_reads</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gangstr_min_het_balance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.15</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrain_min_dp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">25</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrain_require_ft</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrain_min_spanning_reads</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">constrain_min_het_balance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.15</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">annotated_min_dp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">25</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">annotated_min_gq</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">annotated_min_allele_reads</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">annotated_min_het_balance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.15</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_locus_callability</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_pass</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_perfect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_sample_quality</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">loh</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#str_mut_signatures.LOHConfig" title="str_mut_signatures.extract_tally.quality.LOHConfig"><span class="pre">LOHConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/quality.html#QualityFilterConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Opt-in site, sample, and locus filters for paired STR calls.</p>
+<p>An empty config uses the starting quality thresholds. Use None to
+disable an individual numeric sample metric, or set
+filter_by_sample_quality=False to disable all sample checks.
+Use zero for min_locus_callability to disable the cohort cutoff.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.gangstr_min_dp">
+<span class="sig-name descname"><span class="pre">gangstr_min_dp</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">25</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_dp" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.gangstr_min_q">
+<span class="sig-name descname"><span class="pre">gangstr_min_q</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.95</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_q" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.gangstr_min_enclosing_reads">
+<span class="sig-name descname"><span class="pre">gangstr_min_enclosing_reads</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_enclosing_reads" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.gangstr_min_het_balance">
+<span class="sig-name descname"><span class="pre">gangstr_min_het_balance</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.15</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.gangstr_min_het_balance" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.constrain_min_dp">
+<span class="sig-name descname"><span class="pre">constrain_min_dp</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">25</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.constrain_min_dp" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.constrain_require_ft">
+<span class="sig-name descname"><span class="pre">constrain_require_ft</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.constrain_require_ft" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.constrain_min_spanning_reads">
+<span class="sig-name descname"><span class="pre">constrain_min_spanning_reads</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.constrain_min_spanning_reads" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.constrain_min_het_balance">
+<span class="sig-name descname"><span class="pre">constrain_min_het_balance</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.15</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.constrain_min_het_balance" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.annotated_min_dp">
+<span class="sig-name descname"><span class="pre">annotated_min_dp</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">25</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.annotated_min_dp" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.annotated_min_gq">
+<span class="sig-name descname"><span class="pre">annotated_min_gq</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.annotated_min_gq" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.annotated_min_allele_reads">
+<span class="sig-name descname"><span class="pre">annotated_min_allele_reads</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.annotated_min_allele_reads" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.annotated_min_het_balance">
+<span class="sig-name descname"><span class="pre">annotated_min_het_balance</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.15</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.annotated_min_het_balance" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.min_locus_callability">
+<span class="sig-name descname"><span class="pre">min_locus_callability</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.2</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.min_locus_callability" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.filter_by_pass">
+<span class="sig-name descname"><span class="pre">filter_by_pass</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.filter_by_pass" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.filter_by_perfect">
+<span class="sig-name descname"><span class="pre">filter_by_perfect</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.filter_by_perfect" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.filter_by_sample_quality">
+<span class="sig-name descname"><span class="pre">filter_by_sample_quality</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.filter_by_sample_quality" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.loh">
+<span class="sig-name descname"><span class="pre">loh</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#str_mut_signatures.LOHConfig" title="str_mut_signatures.extract_tally.quality.LOHConfig"><span class="pre">LOHConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.loh" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="str_mut_signatures.QualityFilterConfig.from_file">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig" title="str_mut_signatures.extract_tally.quality.QualityFilterConfig"><span class="pre">QualityFilterConfig</span></a></span></span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/quality.html#QualityFilterConfig.from_file"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.QualityFilterConfig.from_file" title="Link to this definition"></a></dt>
+<dd><p>Load a JSON object whose keys match the configuration fields.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="str_mut_signatures.LOHConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">str_mut_signatures.</span></span><span class="sig-name descname"><span class="pre">LOHConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">snp_window_bp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100000</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/quality.html#LOHConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.LOHConfig" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Settings for potential LOH counting and its supporting evidence.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="str_mut_signatures.LOHConfig.snp_window_bp">
+<span class="sig-name descname"><span class="pre">snp_window_bp</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">100000</span></span><a class="headerlink" href="#str_mut_signatures.LOHConfig.snp_window_bp" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -166,60 +277,15 @@ with <code class="docutils literal notranslate"><span class="pre">strvcf_annotat
 
 <dl class="py function">
 <dt class="sig sig-object py" id="str_mut_signatures.process_vcf_to_rows">
-<span class="sig-prename descclassname"><span class="pre">str_mut_signatures.</span></span><span class="sig-name descname"><span class="pre">process_vcf_to_rows</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_pass</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">filter_by_perfect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/extract_mutations.html#process_vcf_to_rows"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.process_vcf_to_rows" title="Link to this definition"></a></dt>
-<dd><p>Parse a single STR-annotated VCF into row dictionaries.</p>
-<p>Supports:</p>
-<ul class="simple">
-<li><p>GangSTR: uses <code class="docutils literal notranslate"><span class="pre">FORMAT/REPCN</span></code> as copy number</p></li>
-<li><p>conSTRain: uses <code class="docutils literal notranslate"><span class="pre">FORMAT/REPLEN</span></code> as copy number</p></li>
-<li><p>VCF annotated with <code class="docutils literal notranslate"><span class="pre">strvcf_annotator</span></code> (<code class="docutils literal notranslate"><span class="pre">INFO/RU</span></code>, <code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code>, <code class="docutils literal notranslate"><span class="pre">FORMAT/REPCN</span></code>)</p></li>
-</ul>
-<section id="filtering-options">
-<h2>Filtering options<a class="headerlink" href="#filtering-options" title="Link to this heading"></a></h2>
-<dl class="simple">
-<dt>filter_by_pass</dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">True</span></code> (default), keep only records with <code class="docutils literal notranslate"><span class="pre">FILTER</span> <span class="pre">==</span> <span class="pre">&quot;PASS&quot;</span></code>.
-If <code class="docutils literal notranslate"><span class="pre">False</span></code>, ignore the <code class="docutils literal notranslate"><span class="pre">FILTER</span></code> field.</p>
-</dd>
-<dt>filter_by_perfect</dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">True</span></code> (default), and <code class="docutils literal notranslate"><span class="pre">INFO/PERFECT</span></code> is present, keep only records
-where <code class="docutils literal notranslate"><span class="pre">PERFECT</span> <span class="pre">!=</span> <span class="pre">&quot;FALSE&quot;</span></code> (i.e. skip variants where <code class="docutils literal notranslate"><span class="pre">PERFECT</span> <span class="pre">==</span> <span class="pre">&quot;FALSE&quot;</span></code>).
-If <code class="docutils literal notranslate"><span class="pre">False</span></code>, ignore the <code class="docutils literal notranslate"><span class="pre">PERFECT</span></code> flag completely.</p>
-</dd>
-</dl>
-</section>
-<section id="assumptions-after-validation">
-<h2>Assumptions after validation<a class="headerlink" href="#assumptions-after-validation" title="Link to this heading"></a></h2>
-<ul class="simple">
-<li><p>First sample column after <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code> is NORMAL (index 9 in standard VCF).</p></li>
-<li><p>Second sample column after <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code> is TUMOR (index 10).</p></li>
-<li><p>STR annotations are present in <code class="docutils literal notranslate"><span class="pre">INFO</span></code> / <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code>.</p></li>
-</ul>
-<dl class="field-list simple">
-<dt class="field-odd">param path<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Path to the STR-annotated VCF file.</p>
-</dd>
-<dt class="field-even">type path<span class="colon">:</span></dt>
-<dd class="field-even"><p>str or pathlib.Path</p>
-</dd>
-<dt class="field-odd">param filter_by_pass<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Whether to keep only records with <code class="docutils literal notranslate"><span class="pre">FILTER</span> <span class="pre">==</span> <span class="pre">&quot;PASS&quot;</span></code>.</p>
-</dd>
-<dt class="field-even">type filter_by_pass<span class="colon">:</span></dt>
-<dd class="field-even"><p>bool, optional</p>
-</dd>
-<dt class="field-odd">param filter_by_perfect<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Whether to filter by <code class="docutils literal notranslate"><span class="pre">INFO/PERFECT</span></code> when present.</p>
-</dd>
-<dt class="field-even">type filter_by_perfect<span class="colon">:</span></dt>
-<dd class="field-even"><p>bool, optional</p>
-</dd>
-<dt class="field-odd">returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>List of dictionaries, one per parsed STR record.</p>
-</dd>
-<dt class="field-even">rtype<span class="colon">:</span></dt>
-<dd class="field-even"><p>list[dict]</p>
-</dd>
-</dl>
-</section>
+<span class="sig-prename descclassname"><span class="pre">str_mut_signatures.</span></span><span class="sig-name descname"><span class="pre">process_vcf_to_rows</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">quality_filter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#str_mut_signatures.QualityFilterConfig" title="str_mut_signatures.extract_tally.quality.QualityFilterConfig"><span class="pre">QualityFilterConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_quality_report</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/str_mut_signatures/extract_tally/extract_mutations.html#process_vcf_to_rows"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#str_mut_signatures.process_vcf_to_rows" title="Link to this definition"></a></dt>
+<dd><p>Extract tumor–normal STR changes from a single annotated VCF.</p>
+<p>The first two sample columns are normal and tumor, in that order.
+Pass a QualityFilterConfig to apply site, sample, and locus filters.
+By default, extraction only requires usable repeat counts and a change.</p>
+<p>With return_quality_report=True, return (mutation_rows, report).
+The report contains aggregate counts and per-record diagnostics,
+including unchanged calls. Callability is evaluated over this one pair.
+With LOH counting enabled, mutation rows also carry potential_loh flags.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -242,6 +308,9 @@ repeat-unit content, reference length, and somatic change options.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">motif</span></code> or <code class="docutils literal notranslate"><span class="pre">RU</span></code> (repeat unit sequence)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">genotype_separator</span></code> (<code class="docutils literal notranslate"><span class="pre">'|'</span></code>, <code class="docutils literal notranslate"><span class="pre">'/'</span></code>, or missing)</p></li>
 </ul>
+<p>The optional Boolean <code class="docutils literal notranslate"><span class="pre">potential_loh</span></code> column enables the <code class="docutils literal notranslate"><span class="pre">LOH</span></code>
+feature. Each marked record with usable repeat counts contributes
+one potential LOH count in place of its ordinary repeat-length changes.</p>
 </p></li>
 <li><p><strong>ru_length</strong> (<em>bool</em><em>, </em><em>default True</em>) – If True, include the repeat-unit length as <code class="docutils literal notranslate"><span class="pre">LEN{len(motif)}</span></code>
 in the feature key.</p></li>
@@ -265,7 +334,7 @@ Use base-composition class of the repeat unit:</p>
 normal allele repeat counts.</p>
 <ul>
 <li><p>Phased genotypes: per-allele normal repeat count</p></li>
-<li><p>Unphased genotypes: sorts allele pairs and compares them element-wise</p></li>
+<li><p>Unphased genotypes: normal repeat count from the inferred allele pair</p></li>
 </ul>
 </p></li>
 <li><p><strong>change</strong> (<em>bool</em><em>, </em><em>default True</em>) – <p>If True, include the tumor–normal repeat count change (delta) in
@@ -295,7 +364,8 @@ checks, producing presence/absence-style summaries.</p>
 Genotypes are treated as phased, producing two allele-level events
 per locus.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">'/'</span></code> or missing :
-Genotypes are treated as unphased, sorts allele pairs and compares them element-wise</p></li>
+Match shared repeat counts one copy at a time, then pair any remaining
+alleles in ascending order to infer repeat-length changes.</p></li>
 </ul>
 </dd></dl>
 
