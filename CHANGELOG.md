@@ -6,23 +6,119 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 as far as reasonably possible for a research codebase.
 
-## [3.0.0] - 2026-12-02
+## [3.0.0] - 2026-12-03
+Version 3.0.0 introduces changes to the Python API, CLI and default filtering behavior.
 
 ### Added
 
-* Added opt-in quality checks for paired GangSTR, conSTRain and STR-annotated VCFs, including Mutect2 and cgpPindel annotations.
-* Added one `QualityFilterConfig` for site filters, repeat perfection, sample quality, and cohort locus callability. Pass it to the Python extraction functions or load the same settings from a JSON file with `build_mutation_matrix --quality-config`.
-* Added quality reports with summary counts and fractions, callability, and per-record outcomes. Use `return_quality_report=True` in Python or `--quality-report PATH` for CLI JSON output. Reports are available with or without filtering.
-* Added opt-in `LOHConfig` to tally potential loss of heterozygosity when a normal heterozygote becomes homozygous for one of its repeat lengths in the tumor. Eligible candidates contribute one count to `LOH` in place of their repeat-length delta. Reports include reference retention, GangSTR enclosing-read support, and nearby SNP evidence when available.
+- **VCF quality filtering:** Added configurable quality filters for GangSTR, conSTRain, Mutect2, cgpPindel and other STR-annotated VCFs. Filtering settings are defined in `QualityFilterConfig` and can be configured through Python or a JSON file in the CLI.
+
+  | Configuration parameter | VCF field | Description |
+  |---|---|---|
+  | `min_dp` | `FORMAT/DP` | Minimum read depth |
+  | `min_fd` | `FORMAT/FD` | Minimum fragment depth |
+  | `min_q` | `FORMAT/Q` | Minimum genotype quality (0–1) |
+  | `min_gq` | `FORMAT/GQ` | Minimum Phred-scaled genotype quality |
+  | `min_enclosing_reads` | `FORMAT/ENCLREADS` | Minimum enclosing reads per allele |
+  | `min_spanning_reads` | `FORMAT/FREQS` | Minimum spanning reads per allele |
+  | `min_allele_reads` | `FORMAT/AD` or `FORMAT/FD` + `FORMAT/FC` | Minimum read or fragment support per allele |
+  | `min_het_balance` | `FORMAT/AD`, `FORMAT/FD` + `FORMAT/FC`, `FORMAT/ENCLREADS`, `FORMAT/FREQS` | Minimum fraction of support for the less-supported allele |
+  | `require_ft` | `FORMAT/FT` | Reject calls with a reported FT value other than PASS |
+  | `filter_by_pass` | `FILTER`, `FORMAT/FILTER` | Check site-level and supported sample-level filter status |
+  | `filter_by_perfect` | `INFO/PERFECT` | Exclude repeats marked as imperfect |
+  | `filter_by_sample_quality` | Multiple `FORMAT` fields | Enable sample-level quality checks |
+  | `min_locus_callability` | Calculated across samples | Minimum fraction of pairs with eligible calls at a locus |
+
+  **Filtering logic:**
+
+  - Quality filtering is disabled by default. An empty `QualityFilterConfig()` does not apply any quality filters.
+  - Sample-level checks are applied to both tumor and normal samples.
+  - Allele support and balance checks are applied to heterozygous genotypes.
+  - Missing quality values are reported but do not automatically cause exclusion if repeat copy numbers are usable.
+  - Individual numeric sample-level filters can be disabled by setting their thresholds to `None`.
+
+- **Quality filtering presets:** Added predefined filtering settings for different STR callers and VCF formats. Users can select a general preset, a caller-specific preset, or define their own settings.
+
+  **Python:**
+
+  ```python
+  # No quality filtering
+  QualityFilterConfig()
+
+  # General quality filtering preset
+  QualityFilterConfig.defaults()
+
+  # Caller-specific preset
+  QualityFilterConfig.for_caller("gangstr")
+
+  # Caller-specific preset with a custom threshold
+  QualityFilterConfig.for_caller("gangstr", min_dp=30)
+  ```
+
+  Pass the selected configuration as `quality_filter` to `parse_vcf_files()`.
+
+  **CLI:**
+
+  Provide a JSON configuration file using `--quality-config`. Examples of configuration file contents:
+
+  ```json
+  {}
+  ```
+
+  No quality filtering.
+
+  ```json
+  {"preset": "default"}
+  ```
+
+  General quality filtering preset.
+
+  ```json
+  {"preset": "gangstr", "min_dp": 30}
+  ```
+
+  GangSTR-specific preset with a custom minimum read depth.
+
+  Explicit settings override the selected preset.
+
+
+- **Quality reports:** Added summary statistics on filtering, locus callability, missing quality values and per-record filtering results. Reports are available with or without quality filtering using `return_quality_report=True` in Python or `--quality-report` in the CLI.
+
+- **Loss of heterozygosity (LOH):** Added optional counting of potential LOH events through `LOHConfig`. Potential LOH is identified when a heterozygous normal genotype becomes homozygous for one of its alleles in the tumor (e.g., `12/15 → 12/12`). Eligible events are counted in a separate `LOH` category instead of a repeat-length change. Supporting evidence includes reference allele retention, enclosing reads and nearby SNPs, when available. LOH counting is disabled by default (`loh=None`).
 
 ### Changed
 
-* The CLI command `build_mutation_matrix` now matches the Python function name.
-* Extraction uses usable repeat copy numbers to identify somatic changes. All VCF quality filters are activated through a configuration and their results appear in the requested report.
-* `QualityFilterConfig()` provides the starting quality thresholds. For GangSTR, both samples need complete diploid genotypes with valid allele indices, `DP >= 25`, native `Q >= 0.95`, and at least three enclosing reads per called length with balance of at least 0.15 in heterozygotes. conSTRain and annotated VCFs use caller-specific fields.
-* The starting configuration requires at least 20% of input pairs to pass quality checks at each locus. Eligible unchanged pairs count toward callability. Use `min_locus_callability=0` for variant-only inputs where absent records provide no callability evidence.
-* The configured site `FILTER` check accepts `.` for native GangSTR and conSTRain records.
-* Unphased genotypes match shared repeat lengths one copy at a time before inferring changes from the remaining lengths. For example, `13/19 → 12/13` contributes one inferred `19 → 12` change. Phasing is evaluated per VCF record.
+- **Quality filtering:** In version 2.0.1, `filter_by_pass` and `filter_by_perfect` were direct arguments of the Python extraction functions and were enabled by default. Both parameters are now part of `QualityFilterConfig`.
+
+  **Before (2.0.1):**
+
+  ```python
+  parse_vcf_files(
+      vcf_dir,
+      filter_by_pass=True,
+      filter_by_perfect=True
+  )
+  ```
+
+  **Now (3.0.0):**
+
+  ```python
+  parse_vcf_files(
+      vcf_dir,
+      quality_filter=QualityFilterConfig(
+          filter_by_pass=True,
+          filter_by_perfect=True,
+          filter_by_sample_quality=False,
+          min_locus_callability=0
+      )
+  )
+  ```
+
+- **Mutation extraction:** Improved handling of repeat copy numbers and genotype phasing. For unphased genotypes, shared alleles are matched before calculating repeat-length changes (e.g., `13/19 → 12/13` is counted as `19 → 12`). Phasing is evaluated separately for each VCF record.
+
+- **Missing quality values:** Missing metrics are reported per record and summarized in `summary.missing_values`. Calls with usable repeat copy numbers remain eligible if they pass all other applicable quality checks.
+
+- **CLI:** Renamed the matrix construction command to `build_mutation_matrix` to match the Python API.
 
 ## [2.0.1] - 2026-03-20
 ### Added

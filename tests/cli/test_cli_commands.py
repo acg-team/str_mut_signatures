@@ -17,7 +17,7 @@ def record_filter_config(tmp_path_factory) -> str:
     """Reproduce the record filters used by the original regression fixtures."""
     path = tmp_path_factory.mktemp("quality-config") / "record_filters.json"
     path.write_text(
-        '{"filter_by_sample_quality": false, "min_locus_callability": 0}', encoding="utf-8"
+        '{"filter_by_pass": true, "filter_by_perfect": true}', encoding="utf-8"
     )
     return str(path)
 

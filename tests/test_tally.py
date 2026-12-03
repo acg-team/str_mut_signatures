@@ -30,7 +30,7 @@ def mutations_df(vcf_dir):
     """
     Run parse_vcf_files on the prepared test VCFs.
     """
-    config = QualityFilterConfig(filter_by_sample_quality=False, min_locus_callability=0)
+    config = QualityFilterConfig(filter_by_pass=True, filter_by_perfect=True)
     df = parse_vcf_files(vcf_dir, n_jobs=1, quality_filter=config)
 
     assert isinstance(df, pd.DataFrame)

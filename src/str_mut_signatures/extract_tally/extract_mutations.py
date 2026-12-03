@@ -110,6 +110,7 @@ class _VCFCalls:
     callable_loci: set[str] = field(default_factory=set)
     report: list[dict] = field(default_factory=list)
     rejections: Counter[str] = field(default_factory=Counter)
+    missing_values: Counter[str] = field(default_factory=Counter)
     records_seen: int = 0
     records_rejected: int = 0
 
@@ -138,13 +139,14 @@ def _read_vcf(path, *, quality_filter, collect_report):
     loh_candidates = []
     filter_by_pass = quality_filter is not None and quality_filter.filter_by_pass
     filter_by_perfect = quality_filter is not None and quality_filter.filter_by_perfect
-    check_quality = quality_filter is not None and quality_filter.filter_by_sample_quality
+    check_quality = quality_filter is not None and quality_filter._sample_checks_enabled
     track_callability = collect_report or (
         quality_filter is not None and quality_filter.min_locus_callability > 0
     )
     calls = _VCFCalls()
     sample_name = path.name.replace(".vcf", "")
     caller = "annotated" if validation.caller == "unknown" else validation.caller
+    needed_for_repeat_counts = {"missing_GT", f"missing_{cn_field}"}
     allowed_filters = {"PASS"}
     if caller in {"gangstr", "constrain"}:
         allowed_filters.add(".")
@@ -171,7 +173,7 @@ def _read_vcf(path, *, quality_filter, collect_report):
             locus = f"{cols[0]}_{cols[1]}"
             reasons = []
             if filter_by_pass and cols[6] not in allowed_filters:
-                reasons.append("failed_FILTER")
+                reasons.append("missing_FILTER" if cols[6] == "." else "failed_FILTER")
             if filter_by_perfect and info.get("PERFECT") == "FALSE":
                 reasons.append("failed_PERFECT")
             normal = dict(zip(format_keys, cols[9].split(":"))) if len(cols) > 9 else {}
@@ -216,6 +218,17 @@ def _read_vcf(path, *, quality_filter, collect_report):
                     reasons.extend(f"{role}:{reason}" for reason in sample_reasons)
                 separator = "|" if normal_sep == tumor_sep == "|" else "/"
 
+            rejections = []
+            if reasons:
+                sample_lengths = {"normal": normal_lengths, "tumor": tumor_lengths}
+                for reason in reasons:
+                    role, _, code = reason.rpartition(":")
+                    if code.startswith("missing_"):
+                        calls.missing_values[reason] += 1
+                        if code not in needed_for_repeat_counts or sample_lengths[role] is not None:
+                            continue
+                    rejections.append(reason)
+
             candidate_lengths = (
                 potential_loh_lengths(normal_genotype, tumor_genotype)
                 if loh_config is not None
@@ -226,7 +239,7 @@ def _read_vcf(path, *, quality_filter, collect_report):
                     "sample": sample_name,
                     "tmp_id": locus,
                     "caller": caller,
-                    "eligible": not reasons,
+                    "eligible": not rejections,
                     "reasons": ";".join(reasons),
                 }
                 if loh_config is not None:
@@ -239,8 +252,8 @@ def _read_vcf(path, *, quality_filter, collect_report):
                     loh_candidates.append(candidate)
                     report_row["loh"] = candidate.report
                 calls.report.append(report_row)
-            if reasons:
-                calls.reject(reasons)
+            if rejections:
+                calls.reject(rejections)
                 continue
             if track_callability:
                 calls.callable_loci.add(locus)
@@ -279,6 +292,7 @@ def _fraction(count: int, total: int) -> float | None:
 def _finalize_calls(outcomes, quality_filter, collect_report):
     callable_pairs = Counter()
     rejections = Counter()
+    missing_values = Counter()
     mutations = []
     report_rows = []
     skipped_files = []
@@ -296,6 +310,7 @@ def _finalize_calls(outcomes, quality_filter, collect_report):
         total_pairs += 1
         if collect_report:
             rejections.update(result.rejections)
+            missing_values.update(result.missing_values)
             report_rows.extend(result.report)
             records_seen += result.records_seen
             records_rejected += result.records_rejected
@@ -327,7 +342,8 @@ def _finalize_calls(outcomes, quality_filter, collect_report):
         callability = count / total_pairs
         locus_pass = callability >= cutoff
         if row["eligible"] and not locus_pass:
-            row["reasons"] = "low_locus_callability"
+            reason = "low_locus_callability"
+            row["reasons"] = f'{row["reasons"]};{reason}' if row["reasons"] else reason
         row.update(
             callable_pairs=count,
             total_pairs=total_pairs,
@@ -350,6 +366,10 @@ def _finalize_calls(outcomes, quality_filter, collect_report):
             "rejection_reasons": {
                 reason: {"count": count, "fraction": _fraction(count, records_seen)}
                 for reason, count in sorted(rejections.items())
+            },
+            "missing_values": {
+                reason: {"count": count, "fraction": _fraction(count, records_seen)}
+                for reason, count in sorted(missing_values.items())
             },
             "eligible_unchanged_records": unchanged,
             "eligible_unchanged_fraction": _fraction(unchanged, records_seen),

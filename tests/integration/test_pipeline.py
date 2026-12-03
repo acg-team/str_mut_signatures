@@ -113,7 +113,7 @@ def run_full_pipeline(vcf_dir: str, output_dir: str) -> Path:
     # ------------------------------------------------------------------
     # 1) Parse all VCF files into mutations dataframe
     # ------------------------------------------------------------------
-    site_filters = QualityFilterConfig(filter_by_sample_quality=False, min_locus_callability=0)
+    site_filters = QualityFilterConfig(filter_by_pass=True, filter_by_perfect=True)
     mutations = parse_vcf_files(vcf_dir, n_jobs=1, quality_filter=site_filters)
     assert isinstance(mutations, pd.DataFrame)
     assert not mutations.empty
@@ -313,7 +313,7 @@ def test_potential_loh_matrix_uses_quality_gates_and_reports_nearby_snps(tmp_pat
         encoding="utf-8",
     )
 
-    config = QualityFilterConfig(loh=LOHConfig(snp_window_bp=20))
+    config = QualityFilterConfig.defaults(loh=LOHConfig(snp_window_bp=20))
     mutations, report = parse_vcf_files(
         tmp_path, n_jobs=1, quality_filter=config, return_quality_report=True
     )
@@ -388,7 +388,7 @@ class TestFullPipelineIntegration:
         vcf_dir = tmp_path / "cohort"
         vcf_dir.mkdir()
         cohort = {
-            "pair_a": [record(100, 11), record(200, 14, tumor_q="."), record(300, 13)],
+            "pair_a": [record(100, 11), record(200, 14, tumor_q="."), record(300, 13, tumor_q=".")],
             "pair_b": [record(100, 15, normal_depth=24), record(200, 12), record(210, 12)],
             "pair_c": [record(100, 10), record(200, 10), record(210, 10)],
             "pair_d": [record(100, 16, reads=(27, 3))],
@@ -398,23 +398,28 @@ class TestFullPipelineIntegration:
         for sample, records in cohort.items():
             (vcf_dir / f"{sample}.vcf").write_text(header + "".join(records))
 
-        quality_filter = QualityFilterConfig()
+        quality_filter = QualityFilterConfig.defaults()
         mutations, report = parse_vcf_files(
             vcf_dir, n_jobs=1, quality_filter=quality_filter, return_quality_report=True
         )
         assert set(zip(mutations["sample"], mutations["tmp_id"])) == {
             ("pair_a", "chr1_100"),
+            ("pair_a", "chr1_200"),
             ("pair_b", "chr1_200"),
             ("pair_b", "chr1_210"),
         }
+        assert report["summary"]["missing_values"] == {"tumor:missing_Q": {"count": 2, "fraction": 0.2}}
 
         calls = {(row["sample"], row["tmp_id"]): row for row in report["records"]}
         unchanged = calls["pair_c", "chr1_100"]
         assert unchanged["eligible"] and unchanged["locus_pass"]
         assert unchanged["callable_pairs"] == 2
         assert unchanged["total_pairs"] == 6
+        missing_quality = calls["pair_a", "chr1_200"]
+        assert missing_quality["eligible"] and missing_quality["locus_pass"]
+        assert missing_quality["callable_pairs"] == 3
+        assert missing_quality["reasons"] == "tumor:missing_Q"
         for key, reason in (
-            (("pair_a", "chr1_200"), "tumor:missing_Q"),
             (("pair_b", "chr1_100"), "normal:low_DP"),
             (("pair_d", "chr1_100"), "tumor:low_het_balance"),
         ):
@@ -425,12 +430,13 @@ class TestFullPipelineIntegration:
         rare = calls["pair_a", "chr1_300"]
         assert rare["eligible"] and not rare["locus_pass"]
         assert rare["callable_pairs"] == 1
-        assert rare["reasons"] == "low_locus_callability"
+        assert rare["reasons"] == "tumor:missing_Q;low_locus_callability"
 
         matrix = build_mutation_matrix(mutations)
         assert matrix.to_dict() == {
             "LEN1_10_+1": {"pair_a": 1, "pair_b": 0},
             "LEN1_10_+2": {"pair_a": 0, "pair_b": 2},
+            "LEN1_10_+4": {"pair_a": 1, "pair_b": 0},
         }
         filtered, _ = filter_mutation_matrix(
             matrix,
@@ -445,17 +451,19 @@ class TestFullPipelineIntegration:
         outdir = tmp_path / "nmf"
         save_nmf_result(fitted, outdir)
         loaded = load_nmf_result(outdir)
-        assert loaded.signatures.shape == loaded.exposures.shape == (2, 2)
+        assert loaded.signatures.shape == (3, 2)
+        assert loaded.exposures.shape == (2, 2)
         assert list(loaded.signatures.index) == list(matrix.columns)
         assert list(loaded.exposures.index) == list(matrix.index)
 
         new_vcf = tmp_path / "incoming.vcf"
-        new_vcf.write_text(header + record(100, 11) + record(200, 12) + record(300, 13, tumor_q="."))
+        new_vcf.write_text(header + record(100, 11) + record(200, 12) + record(300, 14, tumor_q="."))
         new_rows = process_vcf_to_rows(new_vcf, quality_filter=quality_filter)
         new_matrix = build_mutation_matrix(pd.DataFrame(new_rows))
         assert new_matrix.to_dict() == {
             "LEN1_10_+1": {"incoming": 1},
             "LEN1_10_+2": {"incoming": 1},
+            "LEN1_10_+4": {"incoming": 1},
         }
         exposure = project_onto_signatures(new_matrix, loaded.signatures, method="nnls")
         assert exposure.index.tolist() == ["incoming"]
