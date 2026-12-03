@@ -23,9 +23,6 @@ projects new samples onto learned STR mutation signatures.
 Contents
 ========
 
-Contents
-========
-
 - `Installation`_
 - `Quick start`_
 - `Command line interface`_
