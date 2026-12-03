@@ -224,6 +224,8 @@ class TestProcessVCFToRows:
 
         msg = str(excinfo.value)
         assert "missing required STR annotations" in msg
+        assert "'strvcf_annotator'" in msg
+        assert "cgpPindel" in msg
 
     def test_invalid_vcf_single_sample_raises(self, output_dir: str):
         """

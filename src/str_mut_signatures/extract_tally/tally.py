@@ -246,8 +246,8 @@ def build_mutation_matrix(
             axis=1,
         )
 
-        # Diploid calls have two possible pairings. Prefer the one with
-        # more exact matches, keeping sorted order when both tie.
+        # The two orders cover every diploid pairing. Maximizing exact matches
+        # pairs shared lengths one copy at a time. Keep sorted order on ties.
         reversed_tumor_pairs = tumor_pairs[:, ::-1]
         sorted_matches = (normal_pairs == tumor_pairs).sum(axis=1)
         reversed_matches = (normal_pairs == reversed_tumor_pairs).sum(axis=1)

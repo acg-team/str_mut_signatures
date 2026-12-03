@@ -125,8 +125,8 @@ def _read_vcf(path, *, quality_filter, collect_report):
         raise ValueError(
             f"VCF '{path}' is missing required STR annotations "
             "(INFO/RU, INFO/REF, and either FORMAT/REPCN or FORMAT/REPLEN). "
-            "Annotate it with 'strvcf_annotator' or use a supported STR caller "
-            "(GangSTR / conSTRain) before using str_mut_signatures."
+            "Run 'strvcf_annotator' on your VCF (including cgpPindel output), "
+            "or use native STR output from GangSTR or conSTRain."
         )
     if not validation.has_paired_samples:
         raise ValueError(
