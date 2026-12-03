@@ -171,13 +171,13 @@ Examples:
         "--quality-config",
         type=Path,
         metavar="PATH",
-        help="Enable VCF filtering with a JSON quality configuration.",
+        help="Load VCF filter settings or a named preset from a JSON file.",
     )
     quality_args.add_argument(
         "--quality-report",
         type=Path,
         metavar="PATH",
-        help="Write a JSON report with summary counts and per-record rejection reasons.",
+        help="Write a JSON report with summary counts and per-record quality diagnostics.",
     )
 
     # ------------------------------------------------------------------

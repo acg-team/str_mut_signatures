@@ -17,9 +17,9 @@ DNA = re.compile(r"[ACGT]+", re.IGNORECASE)
 
 def potential_loh_lengths(normal_genotype, tumor_genotype) -> tuple[int, int] | None:
     """Return the retained and disappearing repeat lengths of a candidate."""
-    _, _, normal_lengths = normal_genotype
+    normal_indices, _, normal_lengths = normal_genotype
     tumor_indices, _, tumor_lengths = tumor_genotype
-    if normal_lengths is None or tumor_lengths is None:
+    if None in (normal_indices, tumor_indices, normal_lengths, tumor_lengths):
         return None
     first, second = normal_lengths
     retained = tumor_lengths[0]
@@ -84,6 +84,52 @@ def _disappearing_haplotype(genotype, alleles, info, reference, disappearing):
 
 @dataclass
 class LOHCandidateEvidence:
+    """Store the genomic location and supporting evidence for a potential
+    loss of heterozygosity (LOH) event at an STR locus.
+
+    :param chromosome:
+        Chromosome or contig name from the VCF record.
+
+    :param start:
+        One-based start position (``POS``).
+        Set to ``None`` if unavailable.
+
+    :param end:
+        Inclusive end position (``INFO/END``).
+        Uses the start position if the end is missing, invalid,
+        or smaller than the start. Both positions are set to
+        ``None`` if the start is unavailable.
+
+    :param phase_set:
+        Phase set identifier of the normal sample (``FORMAT/PS``).
+        Used to link phased STR genotypes with nearby phased variants.
+        Set to ``None`` if unavailable.
+
+    :param disappearing_haplotype:
+        Index of the allele lost in the tumor, based on the phased
+        normal genotype (0 for the first allele, 1 for the second).
+
+        For example, if the normal genotype is 12|15 and the tumor
+        genotype is 12|12, the disappearing haplotype is 1.
+
+        Set to ``None`` if the disappearing haplotype cannot be
+        determined.
+
+    :param report:
+        Dictionary containing evidence for the potential LOH event:
+
+        - Retained and disappearing repeat lengths.
+        - Whether the reference repeat length is retained.
+        - Available read support for the alleles.
+        - Supporting evidence from nearby SNPs.
+        - Whether the event meets the criteria for LOH counting
+          in the mutation matrix.
+
+        The dictionary is updated during VCF parsing and stored
+        in the ``loh`` section of the quality report.
+    """
+
+
     chromosome: str
     start: int | None
     end: int | None
@@ -139,6 +185,8 @@ def is_snp_record(ref, alt, info, format_keys, copy_number_field) -> bool:
 
 @dataclass
 class _SNP:
+    """Store a nearby biallelic SNP with a heterozygous normal genotype."""
+
     pos: int
     ref: str
     alt: str
@@ -147,6 +195,13 @@ class _SNP:
     tumor_ad: tuple[int, int] | None
 
     def evidence(self, candidate: LOHCandidateEvidence) -> dict:
+        """Summarize tumor allele support near a potential LOH event.
+
+        :param candidate: STR candidate used to link the disappearing
+            haplotype to the SNP's normal genotype through a shared phase set.
+        :returns: SNP details and available tumor allele fractions.
+        """
+
         alt_fraction = minor_fraction = disappearing_fraction = None
         if self.tumor_ad is not None:
             total = sum(self.tumor_ad)
