@@ -629,7 +629,7 @@ Use ``load_nmf_result()`` to reload the results for plotting or projection.
 Documentation
 =============
 
-See the full `documentation <https://acg-team.github.io/str_mut_signatures/>`_
+See the full `documentation <https://acg-team.github.io/str_mut_signatures/>`__
 for function descriptions and all available parameters. Python users can
 also view the docstrings directly, for example:
 
