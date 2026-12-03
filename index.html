@@ -97,19 +97,20 @@ projects new samples onto learned STR mutation signatures.</p>
 </section>
 <section id="contents">
 <h1>Contents<a class="headerlink" href="#contents" title="Link to this heading"></a></h1>
+</section>
+<section id="id1">
+<h1>Contents<a class="headerlink" href="#id1" title="Link to this heading"></a></h1>
 <ul class="simple">
 <li><p><a class="reference internal" href="#installation">Installation</a></p></li>
 <li><p><a class="reference internal" href="#quick-start">Quick start</a></p></li>
+<li><p><a class="reference internal" href="#command-line-interface">Command line interface</a></p></li>
 <li><p><a class="reference internal" href="#input-format">Input format</a></p></li>
 <li><p><a class="reference internal" href="#vcf-quality-filtering">VCF quality filtering</a></p></li>
 <li><p><a class="reference internal" href="#potential-loss-of-heterozygosity">Potential loss of heterozygosity</a></p></li>
-<li><p><a class="reference internal" href="#annotating-standard-vcfs">Annotating standard VCFs</a></p></li>
 <li><p><a class="reference internal" href="#matrix-construction">Matrix construction</a></p></li>
 <li><p><a class="reference internal" href="#filtering-mutation-matrices">Filtering mutation matrices</a></p></li>
-<li><p><a class="reference internal" href="#nmf-signatures-and-projection">NMF signatures and projection</a></p></li>
-<li><p><a class="reference internal" href="#visualization">Visualization</a></p></li>
-<li><p><a class="reference internal" href="#command-line-interface">Command line interface</a></p></li>
-<li><p><a class="reference internal" href="#python-api">Python API</a></p></li>
+<li><p><a class="reference internal" href="#nmf-and-visualization">NMF and visualization</a></p></li>
+<li><p><a href="#id3"><span class="problematic" id="id4">`Documentation`_</span></a></p></li>
 <li><p><a class="reference internal" href="#output">Output</a></p></li>
 <li><p><a class="reference internal" href="#contributing">Contributing</a></p></li>
 <li><p><a class="reference internal" href="#license">License</a></p></li>
@@ -132,98 +133,165 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
 </section>
 <section id="quick-start">
 <h1>Quick start<a class="headerlink" href="#quick-start" title="Link to this heading"></a></h1>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">QualityFilterConfig</span><span class="p">,</span>
+    <span class="n">LOHConfig</span><span class="p">,</span>
     <span class="n">parse_vcf_files</span><span class="p">,</span>
     <span class="n">build_mutation_matrix</span><span class="p">,</span>
     <span class="n">filter_mutation_matrix</span><span class="p">,</span>
     <span class="n">run_nmf</span><span class="p">,</span>
     <span class="n">save_nmf_result</span><span class="p">,</span>
-    <span class="n">load_nmf_result</span><span class="p">,</span>
-    <span class="n">project_onto_signatures</span><span class="p">,</span>
+    <span class="n">plot_signatures</span><span class="p">,</span>
     <span class="n">plot_exposures</span><span class="p">,</span>
     <span class="n">plot_pca_samples</span><span class="p">,</span>
-    <span class="n">plot_signatures</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="c1"># 1) Parse annotated paired tumor–normal VCF files into a long table</span>
-<span class="n">mutations</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span><span class="s2">"vcf_directory/"</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="c1"># 1. Extract STR mutations from paired tumor–normal VCFs</span>
 
-<span class="c1"># 2) Build a mutation count matrix</span>
-<span class="c1"># ru_length:</span>
-<span class="c1">#   include repeat-unit length (LEN{len(motif)})</span>
-<span class="c1"># ru:</span>
-<span class="c1">#   None     -&gt; ignore motif</span>
-<span class="c1">#   "ru"     -&gt; use full repeat unit sequence (e.g. AT, AAT)</span>
-<span class="c1">#   "class"  -&gt; AT-only, GC-only or mixed classification</span>
-<span class="c1"># ref_length:</span>
-<span class="c1">#   include reference repeat length as a feature component</span>
-<span class="c1"># change:</span>
-<span class="c1">#   include tumor–normal repeat-length change</span>
+<span class="c1"># Select quality filters for GangSTR and enable potential LOH counting.</span>
+<span class="c1"># Both quality filtering and LOH counting are optional.</span>
+<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span>
+    <span class="s2">"gangstr"</span><span class="p">,</span>
+    <span class="n">loh</span><span class="o">=</span><span class="n">LOHConfig</span><span class="p">(),</span>
+<span class="p">)</span>
+
+<span class="n">mutations</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span>
+    <span class="s2">"data/vcfs/"</span><span class="p">,</span>                  <span class="c1"># Directory containing paired VCF files</span>
+    <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_config</span><span class="p">,</span> <span class="c1"># Quality filtering and LOH settings</span>
+    <span class="n">return_quality_report</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>    <span class="c1"># Return detailed quality statistics</span>
+    <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>                      <span class="c1"># Number of parallel processes</span>
+<span class="p">)</span>
+
+<span class="c1"># Save the quality report as a JSON file</span>
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">"quality_report.json"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">report</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+
+
+<span class="c1"># 2. Build a mutation count matrix (samples x mutation features)</span>
+
 <span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
     <span class="n">mutations</span><span class="p">,</span>
+    <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>    <span class="c1"># Include repeat unit length (e.g. LEN1, LEN2)</span>
+    <span class="n">ru</span><span class="o">=</span><span class="s2">"class"</span><span class="p">,</span>        <span class="c1"># Include base composition (AT_only, GC_only, mixed)</span>
+                       <span class="c1"># Use "ru" for the full motif or None to exclude it</span>
+    <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>   <span class="c1"># Include reference repeat count</span>
+    <span class="n">change</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>       <span class="c1"># Include tumor–normal repeat-length change</span>
+<span class="p">)</span>
+
+<span class="c1"># Example mutation feature: LEN2_AT_only_10_+1</span>
+<span class="c1"># Repeat unit length = 2 bp, motif contains only A/T,</span>
+<span class="c1"># reference repeat count = 10, insertion of one repeat unit.</span>
+
+<span class="n">matrix</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"counts_raw.tsv"</span><span class="p">,</span> <span class="n">sep</span><span class="o">=</span><span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="c1"># 3. Filter the mutation count matrix</span>
+
+<span class="n">matrix_filt</span><span class="p">,</span> <span class="n">summary</span> <span class="o">=</span> <span class="n">filter_mutation_matrix</span><span class="p">(</span>
+    <span class="n">matrix</span><span class="p">,</span>
+    <span class="n">feature_method</span><span class="o">=</span><span class="s2">"manual"</span><span class="p">,</span>    <span class="c1"># Other methods: "elbow", "percentile"</span>
+    <span class="n">min_feature_total</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>       <span class="c1"># Minimum total count across all samples</span>
+    <span class="n">min_samples_with_feature</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="c1"># Minimum samples containing the feature</span>
+    <span class="n">min_sample_total</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>         <span class="c1"># Minimum total mutation count per sample</span>
+<span class="p">)</span>
+
+<span class="c1"># Save the filtered matrix</span>
+<span class="n">matrix_filt</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"counts_filtered.tsv"</span><span class="p">,</span> <span class="n">sep</span><span class="o">=</span><span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="c1"># 4. Extract STR mutation signatures using NMF</span>
+
+<span class="n">nmf_res</span> <span class="o">=</span> <span class="n">run_nmf</span><span class="p">(</span>
+    <span class="n">matrix_filt</span><span class="p">,</span>
+    <span class="n">n_signatures</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>   <span class="c1"># Number of signatures to extract</span>
+    <span class="n">random_state</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>  <span class="c1"># Random seed for reproducible results</span>
+    <span class="n">max_clusters</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>   <span class="c1"># Maximum number of sample clusters</span>
+                      <span class="c1"># Set to 1 to disable clustering</span>
+<span class="p">)</span>
+
+<span class="c1"># Access NMF results</span>
+<span class="n">signatures</span> <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">signatures</span>  <span class="c1"># Features x signatures</span>
+<span class="n">exposures</span> <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">exposures</span>    <span class="c1"># Samples x signatures</span>
+<span class="n">groups</span> <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">groups</span>          <span class="c1"># Sample group assignments</span>
+
+
+<span class="c1"># 5. Visualize the results</span>
+
+<span class="c1"># Plot the 20 most important mutation features for each signature</span>
+<span class="n">fig</span> <span class="o">=</span> <span class="n">plot_signatures</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">,</span> <span class="n">top_n</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+
+<span class="c1"># Plot signature contributions for each sample</span>
+<span class="n">figs</span> <span class="o">=</span> <span class="n">plot_exposures</span><span class="p">(</span>
+    <span class="n">nmf_res</span><span class="p">,</span>
+    <span class="n">stacked</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>            <span class="c1"># Display exposures as stacked bars</span>
+    <span class="n">max_samples_per_fig</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>  <span class="c1"># Split large cohorts into multiple figures</span>
+<span class="p">)</span>
+
+<span class="c1"># figs["absolute"]: absolute signature exposures</span>
+<span class="c1"># figs["proportion"]: relative signature exposures (sum to 1 per sample)</span>
+
+<span class="c1"># Perform PCA on signature exposures and color samples by their groups</span>
+<span class="n">coords</span><span class="p">,</span> <span class="n">var_ratio</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plot_pca_samples</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">)</span>
+
+<span class="c1"># coords: PCA coordinates for each sample</span>
+<span class="c1"># var_ratio: fraction of variance explained by each component</span>
+<span class="c1"># ax: matplotlib Axes object</span>
+
+
+<span class="c1"># 6. Save the NMF results for further analysis or sample projection</span>
+
+<span class="n">save_nmf_result</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">,</span> <span class="s2">"nmf_results"</span><span class="p">)</span>
+
+<span class="c1"># Output files:</span>
+<span class="c1"># signatures.tsv - STR mutation signatures</span>
+<span class="c1"># exposures.tsv  - signature exposures for each sample</span>
+<span class="c1"># groups.tsv     - sample group assignments</span>
+<span class="c1"># metadata.json  - NMF parameters and model information</span>
+</pre></div>
+</div>
+<p>To calculate signature exposures for a new cohort, use the same mutation
+feature settings as in the original analysis. Use the same quality and LOH
+settings when appropriate for the new VCFs.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_nmf_result</span><span class="p">,</span> <span class="n">project_onto_signatures</span>
+
+<span class="n">new_mutations</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span>
+    <span class="s2">"data/new_vcfs/"</span><span class="p">,</span> <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_config</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span>
+<span class="p">)</span>
+<span class="n">new_matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
+    <span class="n">new_mutations</span><span class="p">,</span>
     <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">ru</span><span class="o">=</span><span class="s2">"class"</span><span class="p">,</span>
     <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
     <span class="n">change</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="n">new_matrix</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"new_counts.tsv"</span><span class="p">,</span> <span class="n">sep</span><span class="o">=</span><span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
 
-<span class="c1"># 3) Filter the matrix (e.g. manual thresholds)</span>
-<span class="n">matrix_filt</span><span class="p">,</span> <span class="n">summary</span> <span class="o">=</span> <span class="n">filter_mutation_matrix</span><span class="p">(</span>
-    <span class="n">matrix</span><span class="p">,</span>
-    <span class="n">feature_method</span><span class="o">=</span><span class="s2">"manual"</span><span class="p">,</span>
-    <span class="n">min_feature_total</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-    <span class="n">min_samples_with_feature</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-    <span class="n">min_sample_total</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-<span class="p">)</span>
-
-<span class="c1"># 4) Run NMF</span>
-<span class="c1"># Optional clustering is performed here and stored in nmf_res.groups</span>
-<span class="n">nmf_res</span> <span class="o">=</span> <span class="n">run_nmf</span><span class="p">(</span>
-    <span class="n">matrix_filt</span><span class="p">,</span>
-    <span class="n">n_signatures</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
-    <span class="n">random_state</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>
-    <span class="n">max_clusters</span><span class="o">=</span><span class="mi">4</span> <span class="c1"># &lt;= 1 disables clustering</span>
-<span class="p">)</span>
-
-<span class="c1"># Access signatures and exposures</span>
-<span class="n">signatures</span> <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">signatures</span>   <span class="c1"># features x K</span>
-<span class="n">exposures</span>  <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">exposures</span>    <span class="c1"># samples x K</span>
-<span class="n">groups</span>     <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">groups</span>       <span class="c1"># samples x 1 ("group")</span>
-
-<span class="c1"># 4a) Plot mutation signatures</span>
-<span class="n">fig</span> <span class="o">=</span> <span class="n">plot_signatures</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">,</span> <span class="n">top_n</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
-
-<span class="c1"># 4b) Visualize sample exposures to signatures (ordered by group, then total exposure)</span>
-<span class="n">figs</span> <span class="o">=</span> <span class="n">plot_exposures</span><span class="p">(</span>
-    <span class="n">nmf_res</span><span class="p">,</span>
-    <span class="n">stacked</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">max_samples_per_fig</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>  <span class="c1"># paginate if many samples</span>
-<span class="p">)</span>
-
-<span class="c1"># figs["absolute"]   -&gt; list of figures with absolute exposures</span>
-<span class="c1"># figs["proportion"] -&gt; list of figures with exposures normalized per sample</span>
-
-<span class="c1"># 4c) Visualize samples in PCA space based on exposures (colored by stored groups)</span>
-<span class="n">coords</span><span class="p">,</span> <span class="n">var_ratio</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plot_pca_samples</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">)</span>
-
-<span class="c1"># coords   -&gt; DataFrame with PC1, PC2, ...</span>
-<span class="c1"># var_ratio-&gt; variance explained by PC1 and PC2</span>
-<span class="c1"># ax       -&gt; matplotlib Axes with the scatter plot</span>
-
-<span class="c1"># 5) Save NMF result for reuse</span>
-<span class="n">save_nmf_result</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">,</span> <span class="s2">"nmf_results"</span><span class="p">)</span>
-
-<span class="c1"># 6) Load NMF result and project new samples</span>
 <span class="n">nmf_loaded</span> <span class="o">=</span> <span class="n">load_nmf_result</span><span class="p">(</span><span class="s2">"nmf_results"</span><span class="p">)</span>
 <span class="n">new_exposures</span> <span class="o">=</span> <span class="n">project_onto_signatures</span><span class="p">(</span>
-    <span class="n">new_matrix</span><span class="o">=</span><span class="n">new_counts_df</span><span class="p">,</span>
+    <span class="n">new_matrix</span><span class="o">=</span><span class="n">new_matrix</span><span class="p">,</span>
     <span class="n">signatures</span><span class="o">=</span><span class="n">nmf_loaded</span><span class="o">.</span><span class="n">signatures</span><span class="p">,</span>
     <span class="n">method</span><span class="o">=</span><span class="s2">"nnls"</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="n">new_exposures</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"new_exposures.tsv"</span><span class="p">,</span> <span class="n">sep</span><span class="o">=</span><span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>Rows in <code class="docutils literal notranslate"><span class="pre">new_exposures</span></code> represent samples and columns represent signatures.</p>
+</section>
+<section id="command-line-interface">
+<h1>Command line interface<a class="headerlink" href="#command-line-interface" title="Link to this heading"></a></h1>
+<p>The commands below repeat the Python workflow with the same extraction,
+matrix filtering, and NMF settings. Use the Python plotting functions to
+visualize the results.</p>
 <ol class="arabic simple">
-<li><p><strong>Build a mutation count matrix</strong> from paired tumor–normal VCFs:</p></li>
+<li><p>Create a quality configuration file called <code class="docutils literal notranslate"><span class="pre">quality_config.json</span></code>:</p></li>
+</ol>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"preset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gangstr"</span><span class="p">,</span><span class="w"> </span><span class="nt">"loh"</span><span class="p">:</span><span class="w"> </span><span class="p">{}}</span>
+</pre></div>
+</div>
+<ol class="arabic simple" start="2">
+<li><p>Extract STR mutations, build a count matrix, and save a quality report:</p></li>
 </ol>
 <div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>build_mutation_matrix<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--vcf-dir<span class="w"> </span>data/vcfs/<span class="w"> </span><span class="se">\</span>
@@ -232,787 +300,337 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
 <span class="w">    </span>--ru<span class="w"> </span>class<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--ref-length<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--change<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--n-jobs<span class="w"> </span><span class="m">4</span>
-</pre></div>
-</div>
-<p>This command counts somatic changes from usable repeat copy numbers. Add
-<code class="docutils literal notranslate"><span class="pre">--quality-config</span></code> to apply <a class="reference internal" href="#vcf-quality-filtering">VCF quality filtering</a> before counting.
-The count matrix (TSV) has:</p>
-<ul class="simple">
-<li><p>rows = samples</p></li>
-<li><p>columns = STR mutation features such as:</p></li>
-</ul>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>LEN{motif_length}_{motif class}_{ref_length}_{change}
-</pre></div>
-</div>
-<p>For example: <code class="docutils literal notranslate"><span class="pre">LEN1_AT_only_10_+1</span></code> means:</p>
-<ul class="simple">
-<li><p>motif length = 1 bp</p></li>
-<li><p>motif base class = AT-only</p></li>
-<li><p>reference repeat length = 10 copies</p></li>
-<li><p>tumor has +1 copy relative to normal.</p></li>
-</ul>
-<ol class="arabic simple" start="2">
-<li><p><strong>Filter</strong> the matrix to remove extremely rare features/samples:</p></li>
-</ol>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>filter<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--matrix<span class="w"> </span>counts_raw.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-matrix<span class="w"> </span>counts_filtered.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--feature-method<span class="w"> </span>elbow
-</pre></div>
-</div>
-<ol class="arabic simple" start="3">
-<li><p><strong>Run NMF</strong> to learn STR mutation signatures:</p></li>
-</ol>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>nmf<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--matrix<span class="w"> </span>counts_filtered.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--outdir<span class="w"> </span>nmf_results<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--n-signatures<span class="w"> </span><span class="m">5</span>
-</pre></div>
-</div>
-<p>This writes:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">nmf_results/signatures.tsv</span></code> – STR mutation signatures (features x K)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">nmf_results/exposures.tsv</span></code> – sample exposures (samples x K)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">nmf_results/metadata.json</span></code> – parameters and metadata.</p></li>
-</ul>
-<ol class="arabic simple" start="4">
-<li><p><strong>Project new samples</strong> onto existing signatures:</p></li>
-</ol>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>project<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--matrix<span class="w"> </span>new_counts.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--nmf-dir<span class="w"> </span>nmf_results<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-exposures<span class="w"> </span>new_exposures.tsv
-</pre></div>
-</div>
-</section>
-<section id="input-format">
-<h1>Input format<a class="headerlink" href="#input-format" title="Link to this heading"></a></h1>
-<p>To be processed by <code class="docutils literal notranslate"><span class="pre">str_mut_signatures</span></code>, VCF files must:</p>
-<ol class="arabic simple">
-<li><p>Contain <strong>paired samples</strong> (normal and tumor) per record.</p></li>
-<li><p>Be annotated with STR-specific fields that describe the repeat motif and
-<strong>allele-level repeat copy numbers</strong>.</p></li>
-</ol>
-<p><code class="docutils literal notranslate"><span class="pre">str_mut_signatures</span></code> currently supports STR VCFs produced by:</p>
-<ul class="simple">
-<li><p><a class="reference external" href="https://github.com/gymreklab/GangSTR">GangSTR</a></p></li>
-<li><p><a class="reference external" href="https://github.com/acg-team/ConSTRain">conSTRain</a></p></li>
-<li><p>VCFs annotated with the <a class="reference external" href="https://github.com/acg-team/strvcf_annotator/">strvcf_annotator</a> tool</p></li>
-</ul>
-<p>as long as they satisfy the requirements below.</p>
-<ul>
-<li><p>Each VCF record must contain at least two samples:</p>
-<ul class="simple">
-<li><p><strong>Sample 1 (first column after FORMAT): normal</strong></p></li>
-<li><p><strong>Sample 2 (second column after FORMAT): tumor</strong></p></li>
-</ul>
-<p>By default, <code class="docutils literal notranslate"><span class="pre">str_mut_signatures</span></code> assumes this order and computes <strong>somatic</strong>
-changes as tumor vs normal. Only loci with differences between tumor and normal
-are used (somatic STR mutations).</p>
-</li>
-<li><p>Required annotations:</p>
-<p><strong>INFO fields</strong></p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">RU</span></code>: Repeat unit / motif (e.g. <code class="docutils literal notranslate"><span class="pre">A</span></code>, <code class="docutils literal notranslate"><span class="pre">AT</span></code>, <code class="docutils literal notranslate"><span class="pre">AAT</span></code>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">REF</span></code>: Reference repeat count (copy number of the motif in the reference genome).</p></li>
-</ul>
-<p><strong>FORMAT fields (copy number)</strong></p>
-<p>One of the following per sample:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">REPCN</span></code>: Per-allele repeat copy number (used by GangSTR and <code class="docutils literal notranslate"><span class="pre">strvcf_annotator</span></code>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">REPLEN</span></code>: Per-allele repeat length in repeat units (used by conSTRain).</p></li>
-</ul>
-<p><code class="docutils literal notranslate"><span class="pre">str_mut_signatures</span></code> automatically detects which field is present and uses it
-as the source of allele copy numbers.</p>
-</li>
-</ul>
-<p><strong>GangSTR</strong></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>##fileformat=VCFv4.2
-##INFO=&lt;ID=RU,Number=1,Type=String,Description="Repeat unit"&gt;
-##INFO=&lt;ID=REF,Number=1,Type=Integer,Description="Reference repeat count"&gt;
-##FORMAT=&lt;ID=GT,Number=1,Type=String,Description="Genotype"&gt;
-##FORMAT=&lt;ID=DP,Number=1,Type=Integer,Description="Informative read depth"&gt;
-##FORMAT=&lt;ID=Q,Number=1,Type=Float,Description="GangSTR genotype quality"&gt;
-##FORMAT=&lt;ID=REPCN,Number=.,Type=Integer,Description="Per-allele repeat copy number"&gt;
-##FORMAT=&lt;ID=ENCLREADS,Number=1,Type=String,Description="Enclosing reads by repeat count"&gt;
-#CHROM      POS     ID      REF     ALT     QUAL    FILTER  INFO    FORMAT  NORMAL  TUMOR
-chr1        100     .       AAAAAAAAAA      AAAAAAAAAAA     .       .       RU=A;REF=10     GT:DP:Q:REPCN:ENCLREADS 0/0:30:0.99:10,10:10,25 0/1:30:0.98:10,11:10,18|11,8
-</pre></div>
-</div>
-<p><strong>conSTRain-style</strong></p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>##fileformat=VCFv4.2
-##INFO=&lt;ID=RU,Number=1,Type=String,Description="Repeat unit"&gt;
-##INFO=&lt;ID=REF,Number=1,Type=Integer,Description="Reference repeat count"&gt;
-##FORMAT=&lt;ID=GT,Number=1,Type=String,Description="Genotype"&gt;
-##FORMAT=&lt;ID=FT,Number=1,Type=String,Description="Genotype filter status"&gt;
-##FORMAT=&lt;ID=CN,Number=1,Type=Integer,Description="Copy number"&gt;
-##FORMAT=&lt;ID=DP,Number=1,Type=Integer,Description="Fully spanning read depth"&gt;
-##FORMAT=&lt;ID=FREQS,Number=1,Type=String,Description="Spanning reads by repeat length"&gt;
-##FORMAT=&lt;ID=REPLEN,Number=1,Type=String,Description="Per-allele repeat length"&gt;
-#CHROM      POS     ID      REF     ALT     QUAL    FILTER  INFO    FORMAT  NORMAL  TUMOR
-chr1        100     .       AAAAAAAAAA      AAAAAAAAAAA     0       .       RU=A;REF=10     GT:FT:CN:DP:FREQS:REPLEN        0/0:PASS:2:30:10,30:10,10       0/1:PASS:2:30:10,22|11,8:10,11
-</pre></div>
-</div>
-<p>From such records, <code class="docutils literal notranslate"><span class="pre">str_mut_signatures</span></code>:</p>
-<ul class="simple">
-<li><p>Extracts <strong>allele-level repeat copy numbers</strong> from <code class="docutils literal notranslate"><span class="pre">REPCN</span></code> or <code class="docutils literal notranslate"><span class="pre">REPLEN</span></code>.</p></li>
-<li><p>Compares NORMAL vs TUMOR allele counts at each locus.</p></li>
-<li><p>Identifies loci where tumor repeat copy number differs from normal.</p></li>
-<li><p>Encodes the net repeat-length <strong>change</strong> as tumor–normal (e.g. <code class="docutils literal notranslate"><span class="pre">+1</span></code>).</p></li>
-<li><p>Uses only these somatic STR events for downstream count matrices and signature extraction.</p></li>
-</ul>
-</section>
-<section id="vcf-quality-filtering">
-<h1>VCF quality filtering<a class="headerlink" href="#vcf-quality-filtering" title="Link to this heading"></a></h1>
-<p>VCF quality filtering is opt-in. Pass <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig()</span></code> to the Python
-API to use the starting quality thresholds. The CLI loads quality settings
-from a JSON file supplied with <code class="docutils literal notranslate"><span class="pre">--quality-config</span></code>. With sample quality
-checks enabled, each sample needs a complete diploid <code class="docutils literal notranslate"><span class="pre">GT</span></code> with indices
-that refer to the record’s <code class="docutils literal notranslate"><span class="pre">REF</span></code> or <code class="docutils literal notranslate"><span class="pre">ALT</span></code> alleles and valid repeat copy
-numbers for both alleles. A missing or invalid required value makes the
-pair ineligible and is recorded in the quality report. For a heterozygous
-genotype, balance is the smaller support count divided by the sum of
-support for the two called alleles.</p>
-<ul class="simple">
-<li><p><strong>GangSTR</strong> requires <code class="docutils literal notranslate"><span class="pre">DP</span></code> ≥ 25 informative reads and native <code class="docutils literal notranslate"><span class="pre">Q</span></code> ≥ 0.95 in
-both samples. For a heterozygote, <code class="docutils literal notranslate"><span class="pre">ENCLREADS</span></code> must contain at least three
-enclosing reads for each called length and the balance must be ≥ 0.15.
-The sample-level <code class="docutils literal notranslate"><span class="pre">FORMAT/FILTER</span></code> must pass when present. GangSTR writes
-<code class="docutils literal notranslate"><span class="pre">Q=-1</span></code> when it skips quality scoring, which counts as missing <code class="docutils literal notranslate"><span class="pre">Q</span></code>.
-<a class="reference external" href="https://github.com/gymreklab/GangSTR#format-fields">GangSTR FORMAT fields</a>,
-<a class="reference external" href="https://github.com/gymreklab/GangSTR/blob/master/src/genotyper.cpp#L184-L193">GangSTR quality score handling</a></p></li>
-<li><p><strong>conSTRain</strong> requires <code class="docutils literal notranslate"><span class="pre">DP</span></code> ≥ 25 fully spanning reads and <code class="docutils literal notranslate"><span class="pre">FT=PASS</span></code> in both
-samples. For a heterozygote, <code class="docutils literal notranslate"><span class="pre">FREQS</span></code> must contain at least three spanning
-reads for each called length and the balance must be ≥ 0.15.
-<a class="reference external" href="https://github.com/acg-team/ConSTRain#constrain-info-and-format-fields">conSTRain FORMAT fields and filter tags</a></p></li>
-<li><p><strong>STR-annotated VCFs</strong>, including annotated Mutect2 calls, use the source
-caller’s <code class="docutils literal notranslate"><span class="pre">DP</span></code> ≥ 25 and site <code class="docutils literal notranslate"><span class="pre">FILTER=PASS</span></code>. For a heterozygote, <code class="docutils literal notranslate"><span class="pre">AD</span></code>
-supplies counts for the called <code class="docutils literal notranslate"><span class="pre">GT</span></code> indices, with at least three reads per
-called allele and balance ≥ 0.15. A minimum Phred-scaled <code class="docutils literal notranslate"><span class="pre">GQ</span></code> is optional and
-requires that the caller emits it for both samples.
-<a class="reference external" href="https://github.com/acg-team/strvcf_annotator#output-format">strvcf_annotator output fields</a>,
-<a class="reference external" href="https://samtools.github.io/hts-specs/VCFv4.3.pdf">VCF specification</a>,
-<a class="reference external" href="https://gatk.broadinstitute.org/hc/en-us/articles/4404607509403-FilterMutectCalls">GATK FilterMutectCalls</a></p></li>
-<li><p><strong>STR-annotated cgpPindel VCFs</strong> use fragment depth <code class="docutils literal notranslate"><span class="pre">FD</span></code> ≥ 25 and site
-<code class="docutils literal notranslate"><span class="pre">FILTER=PASS</span></code>. For a biallelic heterozygote, <code class="docutils literal notranslate"><span class="pre">FC</span></code> supplies alternate
-fragment support and <code class="docutils literal notranslate"><span class="pre">FD</span> <span class="pre">-</span> <span class="pre">FC</span></code> estimates reference support. Each count
-must be ≥ 3 and the balance must be ≥ 0.15. A heterozygote with <code class="docutils literal notranslate"><span class="pre">FC</span> <span class="pre">&gt;</span> <span class="pre">FD</span></code>
-is ineligible because the reference support estimate is undefined.
-<a class="reference external" href="https://github.com/cancerit/cgpPindel/blob/dev/perl/lib/Sanger/CGP/Pindel/OutputGen/CombinedRecordGenerator.pm#L187-L217">cgpPindel fragment counting</a></p></li>
-</ul>
-<p>The starting configuration rejects named site <code class="docutils literal notranslate"><span class="pre">FILTER</span></code> failures and
-<code class="docutils literal notranslate"><span class="pre">INFO/PERFECT=FALSE</span></code>. A site <code class="docutils literal notranslate"><span class="pre">FILTER</span></code> of <code class="docutils literal notranslate"><span class="pre">.</span></code> is accepted for native
-GangSTR and conSTRain when the site check is enabled.</p>
-<p>A locus is identified by chromosome and position. The starting configuration
-retains loci where at least 20% of the successfully parsed tumor–normal pairs
-pass quality checks. The numerator includes eligible pairs with unchanged
-repeat counts. The denominator includes every successfully parsed paired VCF,
-including files with no record at that position. Set <code class="docutils literal notranslate"><span class="pre">min_locus_callability</span></code>
-to <code class="docutils literal notranslate"><span class="pre">0</span></code> for variant-only inputs such as annotated Mutect2 callsets when absent
-records provide no evidence of callability.</p>
-<p>Use <code class="docutils literal notranslate"><span class="pre">--quality-report</span> <span class="pre">PATH</span></code> with <code class="docutils literal notranslate"><span class="pre">build_mutation_matrix</span></code> to write a JSON
-report. In Python, pass <code class="docutils literal notranslate"><span class="pre">return_quality_report=True</span></code> to either extraction
-function to return <code class="docutils literal notranslate"><span class="pre">(mutations,</span> <span class="pre">report)</span></code>. Both interfaces can report with or
-without a filter configuration. The report has two keys.</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">summary</span></code> contains counts and fractions for rejection reasons, changes
-removed by the locus cutoff, unchanged calls, and retained mutations. One
-record can have multiple reasons and contributes once to the overall
-rejection count. Fractions range from 0 to 1 and use <code class="docutils literal notranslate"><span class="pre">None</span></code> in Python or
-<code class="docutils literal notranslate"><span class="pre">null</span></code> in JSON when the denominator is zero. The <code class="docutils literal notranslate"><span class="pre">locus_callability</span></code>
-summary also uses that value when the cutoff is disabled.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">records</span></code> contains one entry per parsed locus record, including unchanged
-calls. Each entry has <code class="docutils literal notranslate"><span class="pre">sample</span></code>, <code class="docutils literal notranslate"><span class="pre">tmp_id</span></code>, <code class="docutils literal notranslate"><span class="pre">caller</span></code>, <code class="docutils literal notranslate"><span class="pre">eligible</span></code>,
-<code class="docutils literal notranslate"><span class="pre">callable_pairs</span></code>, <code class="docutils literal notranslate"><span class="pre">total_pairs</span></code>, <code class="docutils literal notranslate"><span class="pre">callability</span></code>, <code class="docutils literal notranslate"><span class="pre">locus_pass</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">reasons</span></code>. <code class="docutils literal notranslate"><span class="pre">eligible</span></code> describes pair-level checks and <code class="docutils literal notranslate"><span class="pre">locus_pass</span></code>
-describes the locus cutoff. <code class="docutils literal notranslate"><span class="pre">reasons</span></code> uses semicolons to separate reasons
-and prefixes sample-specific reasons with <code class="docutils literal notranslate"><span class="pre">normal:</span></code> or <code class="docutils literal notranslate"><span class="pre">tumor:</span></code>. Absent
-records count toward the denominator.</p></li>
-</ul>
-<p>Filtering totals and reasons are available in the requested report. The CLI
-writes the report even if no somatic mutations pass and a count matrix cannot
-be built.</p>
-<p>The first Python call uses the default extraction behavior. The second
-applies the starting GangSTR quality thresholds and returns a report.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">QualityFilterConfig</span><span class="p">,</span> <span class="n">parse_vcf_files</span>
-
-<span class="n">mutations</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span><span class="s2">"vcf_directory/"</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
-
-<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="p">(</span>
-    <span class="n">filter_by_pass</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">filter_by_perfect</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">filter_by_sample_quality</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">gangstr_min_dp</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span>
-    <span class="n">gangstr_min_q</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span>
-    <span class="n">gangstr_min_enclosing_reads</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-    <span class="n">gangstr_min_het_balance</span><span class="o">=</span><span class="mf">0.15</span><span class="p">,</span>
-    <span class="n">min_locus_callability</span><span class="o">=</span><span class="mf">0.20</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="n">filtered_mutations</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span>
-    <span class="s2">"vcf_directory/"</span><span class="p">,</span>
-    <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_config</span><span class="p">,</span>
-    <span class="n">return_quality_report</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
-<span class="p">)</span>
-</pre></div>
-</div>
-<p>Use the same field names in a JSON configuration file. Save the following
-settings as <code class="docutils literal notranslate"><span class="pre">quality_config.json</span></code> and use it with the CLI or load it in Python
-with <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.from_file(&quot;quality_config.json&quot;)</span></code>. Omitted fields
-use the values from <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig()</span></code>. An empty JSON object <code class="docutils literal notranslate"><span class="pre">{}</span></code>
-activates that configuration unchanged.</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"filter_by_pass"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"filter_by_perfect"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"filter_by_sample_quality"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"gangstr_min_dp"</span><span class="p">:</span><span class="w"> </span><span class="mi">25</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"gangstr_min_q"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.95</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"gangstr_min_enclosing_reads"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"gangstr_min_het_balance"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.15</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"min_locus_callability"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.20</span>
-<span class="p">}</span>
-</pre></div>
-</div>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">filter_by_pass</span></code> controls the site <code class="docutils literal notranslate"><span class="pre">FILTER</span></code> check and the GangSTR sample
-<code class="docutils literal notranslate"><span class="pre">FILTER</span></code> check when sample quality filtering is enabled.
-<code class="docutils literal notranslate"><span class="pre">filter_by_perfect</span></code> controls repeat perfection.
-<code class="docutils literal notranslate"><span class="pre">filter_by_sample_quality</span></code> controls genotype and sample quality checks,
-including native sample filter fields.</p></li>
-<li><p>conSTRain settings are <code class="docutils literal notranslate"><span class="pre">constrain_min_dp</span></code>, <code class="docutils literal notranslate"><span class="pre">constrain_require_ft</span></code>,
-<code class="docutils literal notranslate"><span class="pre">constrain_min_spanning_reads</span></code>, and <code class="docutils literal notranslate"><span class="pre">constrain_min_het_balance</span></code>.</p></li>
-<li><p>Settings for annotated VCFs are <code class="docutils literal notranslate"><span class="pre">annotated_min_dp</span></code>, <code class="docutils literal notranslate"><span class="pre">annotated_min_gq</span></code>,
-<code class="docutils literal notranslate"><span class="pre">annotated_min_allele_reads</span></code>, and <code class="docutils literal notranslate"><span class="pre">annotated_min_het_balance</span></code>. These also
-apply to annotated cgpPindel VCFs using fragment depth and support.</p></li>
-<li><p>Use <code class="docutils literal notranslate"><span class="pre">None</span></code> in Python or <code class="docutils literal notranslate"><span class="pre">null</span></code> in JSON to disable a numeric sample
-threshold. Use <code class="docutils literal notranslate"><span class="pre">0</span></code> for <code class="docutils literal notranslate"><span class="pre">min_locus_callability</span></code> to disable the locus cutoff.</p></li>
-</ul>
-</section>
-<section id="potential-loss-of-heterozygosity">
-<h1>Potential loss of heterozygosity<a class="headerlink" href="#potential-loss-of-heterozygosity" title="Link to this heading"></a></h1>
-<p>Use <code class="docutils literal notranslate"><span class="pre">LOHConfig</span></code> to count potential loss of heterozygosity in supported paired
-STR VCFs. Set <code class="docutils literal notranslate"><span class="pre">loh</span></code> in the same <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig</span></code> used for extraction.
-Each candidate that passes the configured checks contributes one count to the
-<code class="docutils literal notranslate"><span class="pre">LOH</span></code> matrix column in place of its repeat-length delta. Request a quality
-report to inspect supporting evidence. The default <code class="docutils literal notranslate"><span class="pre">loh</span></code> setting is
-<code class="docutils literal notranslate"><span class="pre">None</span></code> in Python or <code class="docutils literal notranslate"><span class="pre">null</span></code> in JSON.</p>
-<p>A candidate has a complete, valid diploid genotype in each sample. The normal
-has two different repeat lengths and the tumor is homozygous for one of those
-lengths. Both <code class="docutils literal notranslate"><span class="pre">8/14</span> <span class="pre">→</span> <span class="pre">8/8</span></code> and <code class="docutils literal notranslate"><span class="pre">8/14</span> <span class="pre">→</span> <span class="pre">14/14</span></code> qualify.
-The candidate is reported even when another configured quality check rejects
-the pair. Matrix eligibility still follows the configured pair and locus
-filters.</p>
-<p>GangSTR <code class="docutils literal notranslate"><span class="pre">DP</span></code> counts informative reads, while <code class="docutils literal notranslate"><span class="pre">ENCLREADS</span></code> counts reads that
-fully enclose a specific repeat length. A length absent from a valid histogram
-has zero enclosing reads. Native <code class="docutils literal notranslate"><span class="pre">NULL</span></code> means the histogram is empty, so
-there are no enclosing reads to assess allele loss. High total depth alone
-provides limited evidence if few reads enclose the repeat.
-<a class="reference external" href="https://github.com/gymreklab/GangSTR#format-fields">GangSTR FORMAT fields</a>,
-<a class="reference external" href="https://github.com/gymreklab/GangSTR/blob/master/src/likelihood_maximizer.cpp#L319-L324">GangSTR empty histogram handling</a></p>
-<p>SNP evidence comes from the same paired VCF and chromosome within
-<code class="docutils literal notranslate"><span class="pre">snp_window_bp</span></code> bases on either side of the STR’s <code class="docutils literal notranslate"><span class="pre">POS</span></code>–<code class="docutils literal notranslate"><span class="pre">END</span></code> interval.
-The default is 100,000 bases. The window is centered on <code class="docutils literal notranslate"><span class="pre">POS</span></code> when
-<code class="docutils literal notranslate"><span class="pre">END</span></code> is unavailable. Nearby biallelic SNPs where the normal is heterozygous
-contribute their tumor allelic depth when available. With the site filter
-enabled, SNP records with named site failures are excluded. A shift toward one allele
-can support an interpretation of local allelic imbalance. Tumor purity affects
-the residual allele fraction, and sparse SNP coverage or low enclosing-read
-support limits interpretation. The report supplies read counts and fractions
-for review.
-<a class="reference external" href="https://samtools.github.io/hts-specs/VCFv4.3.pdf">VCF genotype and allelic-depth specification</a></p>
-<p>When LOH reporting is enabled, <code class="docutils literal notranslate"><span class="pre">records[].loh</span></code> contains a dictionary for each
-candidate and <code class="docutils literal notranslate"><span class="pre">None</span></code> in Python or <code class="docutils literal notranslate"><span class="pre">null</span></code> in JSON for other records.</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">retained_length</span></code>, <code class="docutils literal notranslate"><span class="pre">disappearing_length</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">retained_matches_reference</span></code> describe the change in called repeat lengths.
-The reference comparison uses numeric <code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code> and reports a missing
-value when that field is absent or invalid. Preferential reference retention
-can reflect genotyping bias.
-<code class="docutils literal notranslate"><span class="pre">counted_in_matrix</span></code> indicates whether the candidate’s mutation row passed
-the configured extraction filters.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">normal</span></code> and <code class="docutils literal notranslate"><span class="pre">tumor</span></code> each contain <code class="docutils literal notranslate"><span class="pre">dp</span></code>, <code class="docutils literal notranslate"><span class="pre">enclosing_reads_total</span></code>,
-<code class="docutils literal notranslate"><span class="pre">retained_enclosing_reads</span></code>, <code class="docutils literal notranslate"><span class="pre">disappearing_enclosing_reads</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">disappearing_enclosing_fraction</span></code>. The fraction divides support for the
-disappearing length by support for the two normal called lengths. The total
-sums reads across all observed lengths.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">nearby_snps</span></code> contains <code class="docutils literal notranslate"><span class="pre">normal_heterozygous_count</span></code>, <code class="docutils literal notranslate"><span class="pre">usable_count</span></code>,
-<code class="docutils literal notranslate"><span class="pre">median_tumor_minor_allele_fraction</span></code>, and <code class="docutils literal notranslate"><span class="pre">records</span></code> with the SNP’s
-<code class="docutils literal notranslate"><span class="pre">pos</span></code>, <code class="docutils literal notranslate"><span class="pre">ref</span></code>, <code class="docutils literal notranslate"><span class="pre">alt</span></code>, <code class="docutils literal notranslate"><span class="pre">normal_gt</span></code>, <code class="docutils literal notranslate"><span class="pre">tumor_ad</span></code>,
-<code class="docutils literal notranslate"><span class="pre">tumor_alt_fraction</span></code>, <code class="docutils literal notranslate"><span class="pre">tumor_minor_allele_fraction</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">tumor_disappearing_haplotype_fraction</span></code>. The last field divides tumor
-support for the SNP allele on the disappearing STR haplotype by total SNP
-allele depth. It is available when the normal SNP and STR have phased
-genotypes in the same explicit <code class="docutils literal notranslate"><span class="pre">PS</span></code>. The indexed STR alleles must also
-agree with the reported repeat lengths after converting sequence length
-differences from the VCF reference allele into repeat units and adding them
-to <code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">summary.potential_loh</span></code> gives the total number of <code class="docutils literal notranslate"><span class="pre">candidates</span></code> and the
-number <code class="docutils literal notranslate"><span class="pre">counted</span></code> after filtering.</p></li>
-</ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">LOHConfig</span><span class="p">,</span> <span class="n">QualityFilterConfig</span><span class="p">,</span> <span class="n">build_mutation_matrix</span><span class="p">,</span> <span class="n">parse_vcf_files</span><span class="p">,</span>
-<span class="p">)</span>
-
-<span class="n">quality_with_loh</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="p">(</span><span class="n">loh</span><span class="o">=</span><span class="n">LOHConfig</span><span class="p">(</span><span class="n">snp_window_bp</span><span class="o">=</span><span class="mi">100_000</span><span class="p">))</span>
-<span class="n">mutations</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span>
-    <span class="s2">"vcf_directory/"</span><span class="p">,</span> <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_with_loh</span><span class="p">,</span> <span class="n">return_quality_report</span><span class="o">=</span><span class="kc">True</span>
-<span class="p">)</span>
-<span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span><span class="n">mutations</span><span class="p">)</span>
-</pre></div>
-</div>
-<p>To use the starting quality thresholds with LOH counting in the CLI, save the
-following as <code class="docutils literal notranslate"><span class="pre">quality_with_loh.json</span></code>.</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"loh"</span><span class="p">:</span><span class="w"> </span><span class="p">{}}</span>
-</pre></div>
-</div>
-<p>To use the same CLI command with only LOH counting enabled, save the following as
-<code class="docutils literal notranslate"><span class="pre">loh_only.json</span></code> and pass that file to <code class="docutils literal notranslate"><span class="pre">--quality-config</span></code>. In Python, pass
-the same fields to <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig</span></code> and set <code class="docutils literal notranslate"><span class="pre">loh=LOHConfig()</span></code>.</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"filter_by_pass"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"filter_by_perfect"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"filter_by_sample_quality"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"min_locus_callability"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"loh"</span><span class="p">:</span><span class="w"> </span><span class="p">{}</span>
-<span class="p">}</span>
-</pre></div>
-</div>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>build_mutation_matrix<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--vcf-dir<span class="w"> </span>data/vcfs/<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-matrix<span class="w"> </span>counts.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--quality-config<span class="w"> </span>quality_with_loh.json<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--quality-report<span class="w"> </span>extraction_qc.json
-</pre></div>
-</div>
-</section>
-<section id="annotating-standard-vcfs">
-<h1>Annotating standard VCFs<a class="headerlink" href="#annotating-standard-vcfs" title="Link to this heading"></a></h1>
-<p>If your VCFs lack <code class="docutils literal notranslate"><span class="pre">RU</span></code>, <code class="docutils literal notranslate"><span class="pre">REF</span></code>, or copy-number fields, you can annotate them using
-the tool <code class="docutils literal notranslate"><span class="pre">strvcf_annotator</span></code>:</p>
-<ul class="simple">
-<li><p>Takes standard VCF + STR reference.</p></li>
-<li><p>Produces STR-annotated VCFs with repeat annotations. Quality checks use
-fields from the original variant caller.</p></li>
-</ul>
-<p>For details see: <a class="reference external" href="https://github.com/acg-team/strvcf_annotator/">strvcf_annotator</a>.</p>
-</section>
-<section id="matrix-construction">
-<h1>Matrix construction<a class="headerlink" href="#matrix-construction" title="Link to this heading"></a></h1>
-<p><code class="docutils literal notranslate"><span class="pre">build_mutation_matrix</span></code> defines feature keys using independent options.</p>
-<p>Each feature key can include:</p>
-<ul class="simple">
-<li><p>repeat-unit length (<code class="docutils literal notranslate"><span class="pre">LEN{len(motif)}</span></code>) via <code class="docutils literal notranslate"><span class="pre">ru_length</span></code></p></li>
-<li><p>repeat-unit content via <code class="docutils literal notranslate"><span class="pre">ru</span></code> (optional)</p></li>
-<li><p>reference repeat count via <code class="docutils literal notranslate"><span class="pre">ref_length</span></code></p></li>
-<li><p>tumor–normal delta via <code class="docutils literal notranslate"><span class="pre">change</span></code></p></li>
-</ul>
-<p>For unphased calls, shared repeat lengths are matched first, one copy at a
-time. Any remaining normal and tumor lengths are paired in ascending
-order to infer the changes. For example, <code class="docutils literal notranslate"><span class="pre">13/19</span> <span class="pre">→</span> <span class="pre">12/13</span></code> matches one
-copy of <code class="docutils literal notranslate"><span class="pre">13</span></code> and tallies a single inferred <code class="docutils literal notranslate"><span class="pre">19</span> <span class="pre">→</span> <span class="pre">12</span></code> change (<code class="docutils literal notranslate"><span class="pre">-7</span></code>).
-Each VCF record is compared in allele order when both calls are phased.</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">ru</span></code> omitted (<code class="docutils literal notranslate"><span class="pre">ru=None</span></code>):
-no repeat-unit content is included.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">ru=&quot;class&quot;</span></code>:
-base composition class is used:</p>
-<ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">AT_only</span></code>: motif contains only A/T</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">GC_only</span></code>: motif contains only G/C</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">mixed</span></code>: mixed A/T and G/C</p></li>
-</ul>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">ru=&quot;ru&quot;</span></code>:
-full repeat-unit sequence is used (e.g. <code class="docutils literal notranslate"><span class="pre">A</span></code>, <code class="docutils literal notranslate"><span class="pre">AT</span></code>, <code class="docutils literal notranslate"><span class="pre">AAT</span></code>).</p></li>
-</ul>
-<ol class="arabic simple">
-<li><p>Motif length + base class + ref length + somatic change:</p></li>
-</ol>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">m</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
-    <span class="n">mutations</span><span class="p">,</span>
-    <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">ru</span><span class="o">=</span><span class="s2">"class"</span><span class="p">,</span>
-    <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">change</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="c1"># e.g. LEN2_AT_only_15_+1</span>
-</pre></div>
-</div>
-<ol class="arabic simple" start="2">
-<li><p>Full motif + ref length + somatic change:</p></li>
-</ol>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">m</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
-    <span class="n">mutations</span><span class="p">,</span>
-    <span class="n">ru_length</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-    <span class="n">ru</span><span class="o">=</span><span class="s2">"ru"</span><span class="p">,</span>
-    <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">change</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="c1"># e.g. AT_15_+1</span>
-</pre></div>
-</div>
-<ol class="arabic simple" start="3">
-<li><p>Length only:</p></li>
-</ol>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">m</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
-    <span class="n">mutations</span><span class="p">,</span>
-    <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">ru</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="n">ref_length</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-    <span class="n">change</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="c1"># e.g. LEN1_+1</span>
-</pre></div>
-</div>
-<ol class="arabic simple" start="4">
-<li><p>Presence/absence-style summaries (no delta term):</p></li>
-</ol>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">m</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
-    <span class="n">mutations</span><span class="p">,</span>
-    <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">ru</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">change</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="c1"># e.g. LEN1_10</span>
-</pre></div>
-</div>
-</section>
-<section id="filtering-mutation-matrices">
-<h1>Filtering mutation matrices<a class="headerlink" href="#filtering-mutation-matrices" title="Link to this heading"></a></h1>
-<p>Large STR feature spaces can be sparse. <code class="docutils literal notranslate"><span class="pre">filter_mutation_matrix</span></code> provides
-several strategies to reduce noise before NMF.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">filter_mutation_matrix</span>
-
-<span class="n">filtered</span><span class="p">,</span> <span class="n">summary</span> <span class="o">=</span> <span class="n">filter_mutation_matrix</span><span class="p">(</span>
-    <span class="n">matrix</span><span class="p">,</span>
-    <span class="n">feature_method</span><span class="o">=</span><span class="s2">"manual"</span><span class="p">,</span>
-    <span class="n">min_feature_total</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-    <span class="n">min_samples_with_feature</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
-    <span class="n">min_sample_total</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-    <span class="n">feature_percentile</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span>  <span class="c1"># used for percentile method</span>
-<span class="p">)</span>
-</pre></div>
-</div>
-<p>Methods:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">feature_method=&quot;manual&quot;</span></code></p>
-<ul>
-<li><p>Keep features with:</p>
-<ul>
-<li><p>total count across samples &gt;= <code class="docutils literal notranslate"><span class="pre">min_feature_total</span></code></p></li>
-<li><p>present (non-zero) in at least <code class="docutils literal notranslate"><span class="pre">min_samples_with_feature</span></code> samples.</p></li>
-</ul>
-</li>
-<li><p>Drop samples with total counts &lt; <code class="docutils literal notranslate"><span class="pre">min_sample_total</span></code>.</p></li>
-</ul>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">feature_method=&quot;elbow&quot;</span></code></p>
-<ul>
-<li><p>Compute feature totals.</p></li>
-<li><p>Use an “elbow” heuristic to choose a count threshold.</p></li>
-<li><p>Keep features above that threshold.</p></li>
-<li><p>Apply <code class="docutils literal notranslate"><span class="pre">min_samples_with_feature</span></code> and <code class="docutils literal notranslate"><span class="pre">min_sample_total</span></code> as in manual mode.</p></li>
-</ul>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">feature_method=&quot;percentile&quot;</span></code></p>
-<ul>
-<li><p>Compute feature totals.</p></li>
-<li><p>Keep features above a chosen percentile of totals
-(e.g. <code class="docutils literal notranslate"><span class="pre">feature_percentile=0.9</span></code> keeps the top 10% by total count).</p></li>
-<li><p>Apply <code class="docutils literal notranslate"><span class="pre">min_samples_with_feature</span></code> and <code class="docutils literal notranslate"><span class="pre">min_sample_total</span></code> as in manual mode.</p></li>
-</ul>
-</li>
-</ul>
-<p>The function returns:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">filtered</span></code> – filtered count matrix.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">summary</span></code> – small dataclass with filtering statistics (e.g. numbers of features/samples before/after, thresholds used).</p></li>
-</ul>
-</section>
-<section id="nmf-signatures-and-projection">
-<h1>NMF signatures and projection<a class="headerlink" href="#nmf-signatures-and-projection" title="Link to this heading"></a></h1>
-<p>NMF is used to decompose the filtered matrix into:</p>
-<ul class="simple">
-<li><p><strong>Signatures</strong>: STR mutation patterns (features x K)</p></li>
-<li><p><strong>Exposures</strong>: how much each sample uses each signature (samples x K)</p></li>
-</ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_nmf</span>
-
-<span class="n">nmf_res</span> <span class="o">=</span> <span class="n">run_nmf</span><span class="p">(</span>
-    <span class="n">matrix</span><span class="p">,</span>
-    <span class="n">n_signatures</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
-    <span class="n">init</span><span class="o">=</span><span class="s2">"nndsvd"</span><span class="p">,</span>
-    <span class="n">max_iter</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span>
-    <span class="n">random_state</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
-    <span class="n">alpha_W</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
-    <span class="n">alpha_H</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
-    <span class="n">l1_ratio</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
-<span class="p">)</span>
-
-<span class="n">signatures</span> <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">signatures</span>  <span class="c1"># DataFrame: features x K</span>
-<span class="n">exposures</span>  <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">exposures</span>   <span class="c1"># DataFrame: samples x K</span>
-<span class="n">params</span>     <span class="o">=</span> <span class="n">nmf_res</span><span class="o">.</span><span class="n">model_params</span>
-</pre></div>
-</div>
-<p>You can save and reload NMF results in a stable format (TSV + JSON):</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">save_nmf_result</span><span class="p">,</span> <span class="n">load_nmf_result</span>
-
-<span class="n">save_nmf_result</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">,</span> <span class="s2">"nmf_results"</span><span class="p">)</span>
-
-<span class="n">nmf_loaded</span> <span class="o">=</span> <span class="n">load_nmf_result</span><span class="p">(</span><span class="s2">"nmf_results"</span><span class="p">)</span>
-<span class="c1"># nmf_loaded.signatures, nmf_loaded.exposures, nmf_loaded.model_params</span>
-</pre></div>
-</div>
-<p>Given a previously learned set of signatures, you can compute exposures for
-new samples (e.g. a new cohort or single sample):</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">project_onto_signatures</span>
-
-<span class="n">new_exposures</span> <span class="o">=</span> <span class="n">project_onto_signatures</span><span class="p">(</span>
-    <span class="n">new_matrix</span><span class="o">=</span><span class="n">new_counts_df</span><span class="p">,</span>
-    <span class="n">signatures</span><span class="o">=</span><span class="n">nmf_loaded</span><span class="o">.</span><span class="n">signatures</span><span class="p">,</span>
-    <span class="n">method</span><span class="o">=</span><span class="s2">"nnls"</span><span class="p">,</span>  <span class="c1"># non-negative least squares</span>
-<span class="p">)</span>
-</pre></div>
-</div>
-<p>Rows in <code class="docutils literal notranslate"><span class="pre">new_exposures</span></code> are new samples, columns are signatures.</p>
-</section>
-<section id="visualization">
-<h1>Visualization<a class="headerlink" href="#visualization" title="Link to this heading"></a></h1>
-<p>After fitting NMF, <code class="docutils literal notranslate"><span class="pre">str_mut_signatures</span></code> provides convenience functions to:</p>
-<ul class="simple">
-<li><p><strong>Visualize signature exposures per sample</strong> (bar plots).</p></li>
-<li><p><strong>Visualize samples in PCA space</strong> (scatter plots of PC1 vs PC2).</p></li>
-</ul>
-<p>These plots are useful for:</p>
-<ul class="simple">
-<li><p>Checking whether signatures separate known biological groups.</p></li>
-<li><p>Detecting outlier samples or batch effects.</p></li>
-<li><p>Inspecting clusters of samples with similar STR mutation patterns.</p></li>
-<li><p>Communicating results in figures for manuscripts or presentations.</p></li>
-</ul>
-<p>Use <code class="docutils literal notranslate"><span class="pre">plot_exposures</span></code> to visualize how much each sample uses each signature.</p>
-<p>Key features:</p>
-<ul class="simple">
-<li><p>Stacked or grouped bars.</p></li>
-<li><p>Optional pagination when there are many samples.</p></li>
-<li><p>Samples are ordered by:
-1. group (ascending)
-2. total exposure within each group (descending)</p></li>
-</ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">plot_exposures</span>
-
-<span class="c1"># nmf_res is the result of run_nmf(...)</span>
-<span class="n">figs</span> <span class="o">=</span> <span class="n">plot_exposures</span><span class="p">(</span>
-    <span class="n">nmf_res</span><span class="p">,</span>
-    <span class="n">stacked</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">max_samples_per_fig</span><span class="o">=</span><span class="mi">40</span><span class="p">,</span>  <span class="c1"># paginate if many samples</span>
-<span class="p">)</span>
-
-<span class="c1"># figs["absolute"]   -&gt; list of figures with absolute exposures</span>
-<span class="c1"># figs["proportion"] -&gt; list of figures with exposures normalized per sample</span>
-</pre></div>
-</div>
-<p>Typical use:</p>
-<ul class="simple">
-<li><p><strong>Absolute exposures</strong>: how much each signature contributes in raw counts.</p></li>
-<li><p><strong>Proportions</strong>: composition of each sample (bars sum to 1), easier for comparing
-relative contributions across samples.</p></li>
-</ul>
-<p>Use <code class="docutils literal notranslate"><span class="pre">plot_signatures</span></code> to visualize STR mutation signatures.</p>
-<p>Each signature is shown as a bar plot of its top contributing features.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">plot_signatures</span>
-
-<span class="n">fig</span> <span class="o">=</span> <span class="n">plot_signatures</span><span class="p">(</span>
-    <span class="n">nmf_res</span><span class="p">,</span>
-    <span class="n">top_n</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span>
-<span class="p">)</span>
-</pre></div>
-</div>
-<p>This is useful for:</p>
-<ul class="simple">
-<li><p>Interpreting biological meaning of signatures</p></li>
-<li><p>Comparing mutation patterns across signatures</p></li>
-<li><p>Selecting signatures for downstream analysis</p></li>
-</ul>
-<p>Use <code class="docutils literal notranslate"><span class="pre">plot_pca_samples</span></code> to see how samples cluster in PCA space based on their
-exposures (or any other sample x feature matrix).</p>
-<p>Key features:</p>
-<ul class="simple">
-<li><p>Takes <code class="docutils literal notranslate"><span class="pre">NMFResult</span></code> directly and computes PCA internally.</p></li>
-<li><p>Samples are colored by <code class="docutils literal notranslate"><span class="pre">NMFResult.groups[&quot;group&quot;]</span></code></p></li>
-</ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">plot_pca_samples</span>
-<span class="c1"># PCA on exposures, color by "group"</span>
-<span class="n">coords</span><span class="p">,</span> <span class="n">var_ratio</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plot_pca_samples</span><span class="p">(</span><span class="n">nmf_res</span><span class="p">)</span>
-
-<span class="c1"># coords      -&gt; DataFrame with PC1, PC2, ...</span>
-<span class="c1"># var_ratio   -&gt; fraction of variance explained by each PC</span>
-<span class="c1"># ax          -&gt; matplotlib Axes with the scatter plot</span>
-</pre></div>
-</div>
-<p>Why use PCA plots?</p>
-<ul class="simple">
-<li><p>To see whether samples separate according to known phenotypes</p></li>
-<li><p>To detect subgroups that may correspond to novel STR-driven biology.</p></li>
-<li><p>To identify outliers or potential QC issues (samples far away from the main cloud).</p></li>
-</ul>
-<p>You can replace or augment groups manually:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">nmf_res</span><span class="o">.</span><span class="n">groups</span><span class="p">[</span><span class="s2">"group"</span><span class="p">]</span> <span class="o">=</span> <span class="n">clinical_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">nmf_res</span><span class="o">.</span><span class="n">exposures</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="s2">"MSI_status"</span><span class="p">]</span>
-</pre></div>
-</div>
-<p>All plotting functions will automatically use the updated groups.</p>
-</section>
-<section id="command-line-interface">
-<h1>Command line interface<a class="headerlink" href="#command-line-interface" title="Link to this heading"></a></h1>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">-v</span> <span class="pre">/</span> <span class="pre">--verbose</span></code>: Enable verbose logging.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--version</span></code>: Show package version.</p></li>
-</ul>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>build_mutation_matrix<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--vcf-dir<span class="w"> </span>PATH<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-matrix<span class="w"> </span>OUTPUT.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--ru-length<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--ru<span class="w"> </span><span class="o">{</span>class,ru<span class="o">}]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--ref-length<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--change<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--quality-config<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--quality-report<span class="w"> </span>PATH<span class="o">]</span>
-</pre></div>
-</div>
-<p>Key options:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">--vcf-dir</span></code>: Directory with STR-annotated, paired tumor–normal VCF files.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--ru-length</span></code>: include motif length (<code class="docutils literal notranslate"><span class="pre">LEN{len(motif)}</span></code>)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--ru</span></code>:</p>
-<ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">ru</span></code>: use full motif sequence.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">class</span></code>: use AT-only, GC-only or mixed labeling.</p></li>
-</ul>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--ref-length</span></code>: Include reference repeat length in feature labels.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--change</span></code>: Encode tumor–normal repeat-length change and restrict to somatic events.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--out-matrix</span></code>: Output TSV with samples as rows and STR mutation features as columns.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--quality-config</span> <span class="pre">PATH</span></code> enables <a class="reference internal" href="#vcf-quality-filtering">VCF quality filtering</a> with settings
-from a JSON file.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--quality-report</span> <span class="pre">PATH</span></code> writes the summary and record-level outcomes to a
-JSON file. It can be used on its own or with <code class="docutils literal notranslate"><span class="pre">--quality-config</span></code>.</p></li>
-</ul>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>build_mutation_matrix<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--vcf-dir<span class="w"> </span>data/vcfs/<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-matrix<span class="w"> </span>counts_filtered.tsv<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--n-jobs<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--quality-config<span class="w"> </span>quality_config.json<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--quality-report<span class="w"> </span>extraction_qc.json
+<span class="w">    </span>--quality-report<span class="w"> </span>quality_report.json
 </pre></div>
 </div>
+<p>For extraction without quality filtering or LOH counting, omit
+<code class="docutils literal notranslate"><span class="pre">--quality-config</span></code> or use a JSON file containing <code class="docutils literal notranslate"><span class="pre">{}</span></code>.</p>
+<ol class="arabic simple" start="3">
+<li><p>Filter the mutation count matrix:</p></li>
+</ol>
 <div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>filter<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--matrix<span class="w"> </span>INPUT.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-matrix<span class="w"> </span>FILTERED.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--feature-method<span class="w"> </span><span class="o">{</span>manual,elbow,percentile<span class="o">}]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--min-feature-total<span class="w"> </span>INT<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--min-samples-with-feature<span class="w"> </span>INT<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--min-sample-total<span class="w"> </span>INT<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--feature-percentile<span class="w"> </span>FLOAT<span class="o">]</span>
-</pre></div>
-</div>
-<p>Examples:</p>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span><span class="c1"># Simple manual thresholds</span>
-str_mut_signatures<span class="w"> </span>filter<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--matrix<span class="w"> </span>counts_raw.tsv<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--out-matrix<span class="w"> </span>counts_filtered.tsv<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--feature-method<span class="w"> </span>manual<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--min-feature-total<span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--min-samples-with-feature<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--min-sample-total<span class="w"> </span><span class="m">0</span>
-
-<span class="c1"># Percentile-based filtering</span>
-str_mut_signatures<span class="w"> </span>filter<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--matrix<span class="w"> </span>counts_raw.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-matrix<span class="w"> </span>counts_filtered.tsv<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--feature-method<span class="w"> </span>percentile<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--feature-percentile<span class="w"> </span><span class="m">0</span>.9
 </pre></div>
 </div>
+<ol class="arabic simple" start="4">
+<li><p>Extract STR mutation signatures and save the results:</p></li>
+</ol>
 <div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>nmf<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--matrix<span class="w"> </span>counts_filtered.tsv<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--outdir<span class="w"> </span>nmf_results<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--n-signatures<span class="w"> </span><span class="m">5</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--max-iter<span class="w"> </span><span class="m">200</span><span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--random-state<span class="w"> </span><span class="m">0</span><span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--init<span class="w"> </span>nndsvd<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--alpha-W<span class="w"> </span><span class="m">0</span>.0<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--alpha-H<span class="w"> </span><span class="m">0</span>.0<span class="o">]</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span><span class="o">[</span>--l1-ratio<span class="w"> </span><span class="m">0</span>.0<span class="o">]</span>
+<span class="w">    </span>--random-state<span class="w"> </span><span class="m">11</span>
 </pre></div>
 </div>
-<p>Outputs:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">nmf_results/signatures.tsv</span></code> – signatures (features x K)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">nmf_results/exposures.tsv</span></code> – exposures (samples x K)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">nmf_results/metadata.json</span></code> – parameters and metadata</p></li>
-</ul>
-<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>project<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--matrix<span class="w"> </span>NEW_COUNTS.tsv<span class="w"> </span><span class="se">\</span>
+<ol class="arabic simple" start="5">
+<li><p>Build a count matrix for new samples and project them onto the signatures:</p></li>
+</ol>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>build_mutation_matrix<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--vcf-dir<span class="w"> </span>data/new_vcfs/<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--out-matrix<span class="w"> </span>new_counts.tsv<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--ru-length<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--ru<span class="w"> </span>class<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--ref-length<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--change<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--n-jobs<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--quality-config<span class="w"> </span>quality_config.json
+
+str_mut_signatures<span class="w"> </span>project<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--matrix<span class="w"> </span>new_counts.tsv<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--nmf-dir<span class="w"> </span>nmf_results<span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>--out-exposures<span class="w"> </span>NEW_EXPOSURES.tsv
+<span class="w">    </span>--out-exposures<span class="w"> </span>new_exposures.tsv
 </pre></div>
 </div>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">--matrix</span></code>: New count matrix (samples x features).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--nmf-dir</span></code>: Directory with an existing NMF result (<code class="docutils literal notranslate"><span class="pre">signatures.tsv</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--out-exposures</span></code>: Output TSV with new sample exposures.</p></li>
-</ul>
+<p>Use a suitable quality configuration for the caller and input type of the new cohort.
+For all available CLI parameters, use:</p>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>str_mut_signatures<span class="w"> </span>--help
+str_mut_signatures<span class="w"> </span>build_mutation_matrix<span class="w"> </span>--help
+str_mut_signatures<span class="w"> </span>filter<span class="w"> </span>--help
+str_mut_signatures<span class="w"> </span>nmf<span class="w"> </span>--help
+str_mut_signatures<span class="w"> </span>project<span class="w"> </span>--help
+</pre></div>
+</div>
 </section>
-<section id="python-api">
-<h1>Python API<a class="headerlink" href="#python-api" title="Link to this heading"></a></h1>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">LOHConfig</span><span class="p">,</span>
-    <span class="n">QualityFilterConfig</span><span class="p">,</span>
-    <span class="n">parse_vcf_files</span><span class="p">,</span>
-    <span class="n">process_vcf_to_rows</span><span class="p">,</span>
-    <span class="n">build_mutation_matrix</span><span class="p">,</span>
-    <span class="n">filter_mutation_matrix</span><span class="p">,</span>
-    <span class="n">run_nmf</span><span class="p">,</span>
-    <span class="n">save_nmf_result</span><span class="p">,</span>
-    <span class="n">load_nmf_result</span><span class="p">,</span>
-    <span class="n">project_onto_signatures</span><span class="p">,</span>
+<section id="input-format">
+<h1>Input format<a class="headerlink" href="#input-format" title="Link to this heading"></a></h1>
+<p>The package supports paired STR VCFs from:</p>
+<ul class="simple">
+<li><p><a class="reference external" href="https://github.com/gymreklab/GangSTR">GangSTR</a></p></li>
+<li><p><a class="reference external" href="https://github.com/acg-team/ConSTRain">conSTRain</a></p></li>
+<li><p><a class="reference external" href="https://github.com/acg-team/strvcf_annotator/">strvcf_annotator</a>
+(STR-annotated VCFs from standard variant callers).</p></li>
+</ul>
+<p>The first two sample columns after <code class="docutils literal notranslate"><span class="pre">FORMAT</span></code> must be in this order:
+<strong>normal, tumor</strong>.</p>
+<p>The following STR annotations are used:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">INFO/RU</span></code>: repeat unit (e.g. <code class="docutils literal notranslate"><span class="pre">A</span></code> or <code class="docutils literal notranslate"><span class="pre">AT</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code>: number of repeat copies in the reference genome.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">FORMAT/REPCN</span></code>: repeat copy number for each allele (GangSTR and annotated VCFs).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">FORMAT/REPLEN</span></code>: repeat length in repeat units for each allele (conSTRain).</p></li>
+</ul>
+<p>The parser automatically selects the available repeat copy-number field and
+compares the normal and tumor genotypes. For example, <code class="docutils literal notranslate"><span class="pre">10/10</span></code> in the normal
+and <code class="docutils literal notranslate"><span class="pre">10/11</span></code> in the tumor gives a one-copy insertion (<code class="docutils literal notranslate"><span class="pre">+1</span></code>).</p>
+<p>If your standard VCFs do not contain STR annotations, use
+<a class="reference external" href="https://github.com/acg-team/strvcf_annotator/">strvcf_annotator</a> to add them.</p>
+</section>
+<section id="vcf-quality-filtering">
+<h1>VCF quality filtering<a class="headerlink" href="#vcf-quality-filtering" title="Link to this heading"></a></h1>
+<p>Quality filtering is optional and disabled by default. It checks VCF site
+status, repeat perfection, and sample quality in both normal and tumor samples.
+It can also exclude loci with insufficient genotyping completeness.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">QualityFilterConfig</span><span class="p">,</span> <span class="n">parse_vcf_files</span>
+
+<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span><span class="s2">"gangstr"</span><span class="p">)</span>
+<span class="n">mutations</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span><span class="s2">"data/vcfs/"</span><span class="p">,</span> <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_config</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Available presets:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.defaults()</span></code>: general quality preset.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.for_caller(name)</span></code>: caller-specific preset. Supported
+names are <code class="docutils literal notranslate"><span class="pre">gangstr</span></code>, <code class="docutils literal notranslate"><span class="pre">constrain</span></code>, <code class="docutils literal notranslate"><span class="pre">mutect2</span></code>, <code class="docutils literal notranslate"><span class="pre">pindel</span></code> (or <code class="docutils literal notranslate"><span class="pre">cgppindel</span></code>),
+and <code class="docutils literal notranslate"><span class="pre">annotated</span></code> for other STR-annotated VCFs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig()</span></code>: no quality filters.</p></li>
+</ul>
+<p>Override a preset parameter or define your own filters:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># GangSTR preset with a higher minimum read depth (FORMAT/DP)</span>
+<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span><span class="s2">"gangstr"</span><span class="p">,</span> <span class="n">min_dp</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+
+<span class="c1"># Custom configuration with site status and read depth checks</span>
+<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="p">(</span><span class="n">filter_by_pass</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">min_dp</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+
+<span class="c1"># Disable the read depth check in a preset</span>
+<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span><span class="s2">"gangstr"</span><span class="p">,</span> <span class="n">min_dp</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>For the CLI, save the settings in a JSON file and pass its path to
+<code class="docutils literal notranslate"><span class="pre">--quality-config</span></code>. The following example overrides the GangSTR read depth:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"preset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gangstr"</span><span class="p">,</span><span class="w"> </span><span class="nt">"min_dp"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>Use <code class="docutils literal notranslate"><span class="pre">{&quot;preset&quot;:</span> <span class="pre">&quot;default&quot;}</span></code> for the general preset, or <code class="docutils literal notranslate"><span class="pre">{}</span></code> to skip
+quality filtering. Explicit settings override preset values. The same JSON
+file can be loaded in Python with <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.from_file(path)</span></code>.</p>
+<p>All filter parameters and corresponding VCF fields are described in the
+<code class="docutils literal notranslate"><span class="pre">QualityFilterConfig</span></code> class documentation. To view them or inspect the
+settings of a preset in Python:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">help</span><span class="p">(</span><span class="n">QualityFilterConfig</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span><span class="s2">"gangstr"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">min_locus_callability</span></code> parameter sets the minimum fraction of
+successfully parsed tumor–normal pairs with an eligible call at a given locus.
+Both mutated and unchanged STR genotypes contribute to this fraction.</p>
+<p>For example, if a locus has 10 mutated calls, 70 unchanged eligible calls,
+and 20 missing or rejected calls across 100 pairs, its callability is 80%.
+It passes a threshold of 0.80.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span>
+    <span class="s2">"gangstr"</span><span class="p">,</span> <span class="n">min_locus_callability</span><span class="o">=</span><span class="mf">0.80</span>
 <span class="p">)</span>
 </pre></div>
 </div>
+<p>For variant-only VCFs, missing records do not indicate poor genotyping.
+Set <code class="docutils literal notranslate"><span class="pre">min_locus_callability=0</span></code> to disable this filter. The <code class="docutils literal notranslate"><span class="pre">annotated</span></code>,
+<code class="docutils literal notranslate"><span class="pre">mutect2</span></code>, and <code class="docutils literal notranslate"><span class="pre">pindel</span></code> presets already leave it disabled.</p>
+<p>Quality reports are available with or without filtering. Set
+<code class="docutils literal notranslate"><span class="pre">return_quality_report=True</span></code> in <code class="docutils literal notranslate"><span class="pre">parse_vcf_files()</span></code> to return the mutations
+and a report dictionary:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">mutations</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span>
+    <span class="s2">"data/vcfs/"</span><span class="p">,</span>
+    <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_config</span><span class="p">,</span>
+    <span class="n">return_quality_report</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">][</span><span class="s2">"missing_values"</span><span class="p">])</span>
+</pre></div>
+</div>
+<p>The report contains a <code class="docutils literal notranslate"><span class="pre">summary</span></code> with filtering counts, fractions, and missing
+quality values, and <code class="docutils literal notranslate"><span class="pre">records</span></code> with the results for individual VCF records.
+Missing quality metrics are reported but do not automatically exclude a call
+with usable repeat counts. Present values that fail an enabled check or are
+invalid cause rejection.</p>
+<p>To save a report in the CLI, add <code class="docutils literal notranslate"><span class="pre">--quality-report</span> <span class="pre">quality_report.json</span></code> to
+<code class="docutils literal notranslate"><span class="pre">build_mutation_matrix</span></code>. See the complete <a class="reference internal" href="#command-line-interface">Command line interface</a> example.</p>
+</section>
+<section id="potential-loss-of-heterozygosity">
+<h1>Potential loss of heterozygosity<a class="headerlink" href="#potential-loss-of-heterozygosity" title="Link to this heading"></a></h1>
+<p>LOH counting is optional and disabled by default. A potential LOH event is
+identified when a heterozygous normal STR genotype becomes homozygous for
+one of its original repeat lengths in the tumor.</p>
+<p>For example:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Normal</p></th>
+<th class="head"><p>Tumor</p></th>
+<th class="head"><p>Standard counting</p></th>
+<th class="head"><p>LOH counting enabled</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>8/14</p></td>
+<td><p>8/8</p></td>
+<td><p>-6</p></td>
+<td><p>LOH</p></td>
+</tr>
+<tr class="row-odd"><td><p>8/14</p></td>
+<td><p>14/14</p></td>
+<td><p>+6</p></td>
+<td><p>LOH</p></td>
+</tr>
+<tr class="row-even"><td><p>8/14</p></td>
+<td><p>8/13</p></td>
+<td><p>-1</p></td>
+<td><p>-1</p></td>
+</tr>
+</tbody>
+</table>
+<p>Eligible LOH candidates contribute one count to the separate <code class="docutils literal notranslate"><span class="pre">LOH</span></code> column
+instead of a repeat-length change. These are potential LOH events, not
+confirmed LOH: the same genotype pattern can result from a repeat-length
+mutation or a genotyping error.</p>
+<p>Enable LOH counting by passing <code class="docutils literal notranslate"><span class="pre">LOHConfig</span></code> to the <code class="docutils literal notranslate"><span class="pre">loh</span></code> parameter of
+<code class="docutils literal notranslate"><span class="pre">QualityFilterConfig</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOHConfig</span><span class="p">,</span> <span class="n">QualityFilterConfig</span><span class="p">,</span> <span class="n">parse_vcf_files</span>
+
+<span class="n">quality_config</span> <span class="o">=</span> <span class="n">QualityFilterConfig</span><span class="o">.</span><span class="n">for_caller</span><span class="p">(</span>
+    <span class="s2">"gangstr"</span><span class="p">,</span> <span class="n">loh</span><span class="o">=</span><span class="n">LOHConfig</span><span class="p">(</span><span class="n">snp_window_bp</span><span class="o">=</span><span class="mi">100_000</span><span class="p">)</span>
+<span class="p">)</span>
+<span class="n">mutations</span><span class="p">,</span> <span class="n">report</span> <span class="o">=</span> <span class="n">parse_vcf_files</span><span class="p">(</span>
+    <span class="s2">"data/vcfs/"</span><span class="p">,</span>
+    <span class="n">quality_filter</span><span class="o">=</span><span class="n">quality_config</span><span class="p">,</span>
+    <span class="n">return_quality_report</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">][</span><span class="s2">"potential_loh"</span><span class="p">])</span>
+</pre></div>
+</div>
+<p>The quality report includes LOH candidates, whether they were counted,
+reference allele retention, enclosing-read support, and nearby SNP evidence
+when available. <code class="docutils literal notranslate"><span class="pre">snp_window_bp</span></code> controls the search distance on each side
+of the STR for SNPs in the same paired VCF (100 kb by default).</p>
+<p>For LOH counting without quality filtering, use
+<code class="docutils literal notranslate"><span class="pre">QualityFilterConfig(loh=LOHConfig())</span></code>. To view the available LOH parameters,
+use <code class="docutils literal notranslate"><span class="pre">help(LOHConfig)</span></code> or see the <a class="reference external" href="https://acg-team.github.io/str_mut_signatures/">API documentation</a>.</p>
+<p>For the CLI, add a <code class="docutils literal notranslate"><span class="pre">loh</span></code> object to the quality configuration JSON file:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"preset"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gangstr"</span><span class="p">,</span><span class="w"> </span><span class="nt">"loh"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"snp_window_bp"</span><span class="p">:</span><span class="w"> </span><span class="mi">100000</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p>Use <code class="docutils literal notranslate"><span class="pre">{&quot;loh&quot;:</span> <span class="pre">{}}</span></code> for LOH counting alone. Pass the file to
+<code class="docutils literal notranslate"><span class="pre">--quality-config</span></code> and use <code class="docutils literal notranslate"><span class="pre">--quality-report</span></code> to save the evidence.</p>
+</section>
+<section id="matrix-construction">
+<h1>Matrix construction<a class="headerlink" href="#matrix-construction" title="Link to this heading"></a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">build_mutation_matrix()</span></code> returns a count matrix with samples as rows and
+STR mutation features as columns. Feature components can be selected
+independently:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">parse_vcf_files(vcf_dir,</span> <span class="pre">...)</span></code> → DataFrame of STR mutations across paired
-VCFs. A quality configuration can apply cohort callability filtering.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">process_vcf_to_rows(vcf_path,</span> <span class="pre">...)</span></code> → list of STR mutation dictionaries for
-one paired VCF. When enabled, callability is computed using that pair.</p></li>
-<li><p>Either extraction function returns <code class="docutils literal notranslate"><span class="pre">(mutations,</span> <span class="pre">report)</span></code> when called with
-<code class="docutils literal notranslate"><span class="pre">return_quality_report=True</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">QualityFilterConfig(...)</span></code> configures quality checks for both extraction
-functions. <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig.from_file(path)</span></code> loads the CLI’s JSON
-configuration format for use in Python.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">LOHConfig(...)</span></code> enables potential LOH counting when supplied
-as the <code class="docutils literal notranslate"><span class="pre">loh</span></code> field of <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">build_mutation_matrix(mutations,</span> <span class="pre">...)</span></code> → samples x features count matrix.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">filter_mutation_matrix(matrix,</span> <span class="pre">...)</span></code> → filtered matrix + summary.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">run_nmf(matrix,</span> <span class="pre">n_signatures,</span> <span class="pre">...)</span></code> → <code class="docutils literal notranslate"><span class="pre">NMFResult(signatures,</span> <span class="pre">exposures,</span> <span class="pre">model_params)</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">save_nmf_result(result,</span> <span class="pre">outdir)</span></code> / <code class="docutils literal notranslate"><span class="pre">load_nmf_result(outdir)</span></code> for persistence.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">project_onto_signatures(new_matrix,</span> <span class="pre">signatures,</span> <span class="pre">method=&quot;nnls&quot;)</span></code> → new exposures.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ru_length</span></code>: include repeat-unit length in base pairs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ru</span></code>: use <code class="docutils literal notranslate"><span class="pre">&quot;ru&quot;</span></code> for the full motif, <code class="docutils literal notranslate"><span class="pre">&quot;class&quot;</span></code> for its base composition
+(<code class="docutils literal notranslate"><span class="pre">AT_only</span></code>, <code class="docutils literal notranslate"><span class="pre">GC_only</span></code>, or <code class="docutils literal notranslate"><span class="pre">mixed</span></code>), or <code class="docutils literal notranslate"><span class="pre">None</span></code> to omit motif content.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ref_length</span></code>: include the reference repeat count.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">change</span></code>: include the tumor–normal change in repeat copies.</p></li>
 </ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">plot_exposures</span><span class="p">,</span>
-    <span class="n">plot_pca_samples</span><span class="p">,</span>
-    <span class="n">plot_signatures</span><span class="p">,</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Motif length, base class, reference length and change</span>
+<span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
+    <span class="n">mutations</span><span class="p">,</span> <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">ru</span><span class="o">=</span><span class="s2">"class"</span><span class="p">,</span> <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">change</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span>
+<span class="c1"># Example feature: LEN2_AT_only_15_+1</span>
+
+<span class="c1"># Full motif, reference length and change</span>
+<span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
+    <span class="n">mutations</span><span class="p">,</span> <span class="n">ru_length</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">ru</span><span class="o">=</span><span class="s2">"ru"</span><span class="p">,</span> <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">change</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span>
+<span class="c1"># Example feature: AT_15_+1</span>
+
+<span class="c1"># Motif length and change only</span>
+<span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
+    <span class="n">mutations</span><span class="p">,</span> <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">ru</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ref_length</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">change</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span>
+<span class="c1"># Example feature: LEN2_+1</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">LEN2_AT_only_15_+1</span></code> describes an STR with a two-base motif containing only
+A and T, a reference repeat count of 15, and a one-copy insertion.</p>
+<p>For unphased genotypes, shared repeat lengths are matched first. For example,
+<code class="docutils literal notranslate"><span class="pre">13/19</span></code> in the normal and <code class="docutils literal notranslate"><span class="pre">12/13</span></code> in the tumor gives one inferred change
+from 19 to 12 (<code class="docutils literal notranslate"><span class="pre">-7</span></code>). If both genotypes are phased, alleles are compared
+in their reported order.</p>
+</section>
+<section id="filtering-mutation-matrices">
+<h1>Filtering mutation matrices<a class="headerlink" href="#filtering-mutation-matrices" title="Link to this heading"></a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">filter_mutation_matrix()</span></code> removes rare mutation features and optionally
+samples with low mutation counts before NMF. This is independent of VCF
+quality filtering.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">matrix_filt</span><span class="p">,</span> <span class="n">summary</span> <span class="o">=</span> <span class="n">filter_mutation_matrix</span><span class="p">(</span>
+    <span class="n">matrix</span><span class="p">,</span>
+    <span class="n">feature_method</span><span class="o">=</span><span class="s2">"manual"</span><span class="p">,</span>
+    <span class="n">min_feature_total</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+    <span class="n">min_samples_with_feature</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+    <span class="n">min_sample_total</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
 <span class="p">)</span>
 </pre></div>
 </div>
+<p>This example keeps features with at least 10 mutations in total and present
+in at least three samples. No minimum sample mutation count is required.</p>
+<p>Other methods are <code class="docutils literal notranslate"><span class="pre">feature_method=&quot;elbow&quot;</span></code> (automatically selects a feature
+count threshold) and <code class="docutils literal notranslate"><span class="pre">feature_method=&quot;percentile&quot;</span></code> (uses a percentile of
+feature totals, for example <code class="docutils literal notranslate"><span class="pre">feature_percentile=0.9</span></code>). Both also support the
+minimum sample count settings. The returned <code class="docutils literal notranslate"><span class="pre">summary</span></code> describes the filtering
+results.</p>
+</section>
+<section id="nmf-and-visualization">
+<h1>NMF and visualization<a class="headerlink" href="#nmf-and-visualization" title="Link to this heading"></a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">run_nmf()</span></code> extracts mutation signatures (mutation patterns) and exposures
+(the contribution of each signature to each sample). The number of signatures
+is selected using <code class="docutils literal notranslate"><span class="pre">n_signatures</span></code>.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">max_clusters</span></code> to enable clustering based on signature exposures:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">nmf_res</span> <span class="o">=</span> <span class="n">run_nmf</span><span class="p">(</span><span class="n">matrix_filt</span><span class="p">,</span> <span class="n">n_signatures</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span> <span class="n">max_clusters</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A value of 1 or less disables clustering. Groups are stored in
+<code class="docutils literal notranslate"><span class="pre">nmf_res.groups</span></code> and used by exposure and PCA plots. You can also supply
+your own groups using clinical metadata indexed by sample ID:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">nmf_res</span><span class="o">.</span><span class="n">groups</span><span class="p">[</span><span class="s2">"group"</span><span class="p">]</span> <span class="o">=</span> <span class="n">clinical_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">nmf_res</span><span class="o">.</span><span class="n">exposures</span><span class="o">.</span><span class="n">index</span><span class="p">,</span> <span class="s2">"MSI_status"</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>The plotting functions are used in the <a class="reference internal" href="#quick-start">Quick start</a> example.</p>
+<p><code class="docutils literal notranslate"><span class="pre">plot_signatures()</span></code> shows the main features of each signature.
+<code class="docutils literal notranslate"><span class="pre">plot_exposures()</span></code> returns lists of figures in <code class="docutils literal notranslate"><span class="pre">figs[&quot;absolute&quot;]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">figs[&quot;proportion&quot;]</span></code> for absolute and relative exposures, respectively.
+<code class="docutils literal notranslate"><span class="pre">plot_pca_samples()</span></code> shows the samples in PCA space and returns coordinates,
+explained variance ratios, and matplotlib axes.</p>
+<p><code class="docutils literal notranslate"><span class="pre">save_nmf_result()</span></code> and the CLI <code class="docutils literal notranslate"><span class="pre">nmf</span></code> command save the following files:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">plot_signatures(result,</span> <span class="pre">...)</span></code>
-Plot STR mutation signatures (feature loadings).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">plot_exposures(result,</span> <span class="pre">...)</span></code>
-Plot per-sample exposures, ordered and grouped using <code class="docutils literal notranslate"><span class="pre">result.groups</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">plot_pca_samples(result,</span> <span class="pre">...)</span></code>
-PCA of samples, colored by <code class="docutils literal notranslate"><span class="pre">result.groups</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">signatures.tsv</span></code>: mutation features x signatures.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">exposures.tsv</span></code>: samples x signatures.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">groups.tsv</span></code>: sample groups.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">metadata.json</span></code>: NMF parameters and metadata.</p></li>
 </ul>
+<p>Use <code class="docutils literal notranslate"><span class="pre">load_nmf_result()</span></code> to reload the results for plotting or projection.</p>
+</section>
+<section id="documentation">
+<h1>Documentation<a class="headerlink" href="#documentation" title="Link to this heading"></a></h1>
+<p>See the full <a class="reference external" href="https://acg-team.github.io/str_mut_signatures/">documentation</a>
+for function descriptions and all available parameters. Python users can
+also view the docstrings directly, for example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">str_mut_signatures</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sms</span>
+
+<span class="n">help</span><span class="p">(</span><span class="n">sms</span><span class="o">.</span><span class="n">QualityFilterConfig</span><span class="p">)</span>
+<span class="n">help</span><span class="p">(</span><span class="n">sms</span><span class="o">.</span><span class="n">LOHConfig</span><span class="p">)</span>
+<span class="n">help</span><span class="p">(</span><span class="n">sms</span><span class="o">.</span><span class="n">parse_vcf_files</span><span class="p">)</span>
+<span class="n">help</span><span class="p">(</span><span class="n">sms</span><span class="o">.</span><span class="n">build_mutation_matrix</span><span class="p">)</span>
+<span class="n">help</span><span class="p">(</span><span class="n">sms</span><span class="o">.</span><span class="n">filter_mutation_matrix</span><span class="p">)</span>
+<span class="n">help</span><span class="p">(</span><span class="n">sms</span><span class="o">.</span><span class="n">run_nmf</span><span class="p">)</span>
+</pre></div>
+</div>
 </section>
 <section id="output">
 <h1>Output<a class="headerlink" href="#output" title="Link to this heading"></a></h1>

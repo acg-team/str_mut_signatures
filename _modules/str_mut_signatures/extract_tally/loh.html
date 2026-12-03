@@ -1,0 +1,422 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>str_mut_signatures.extract_tally.loh &mdash; str_mut_signatures 2.0.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=f5cff4aa"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            str_mut_signatures
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../main.html">Main functionality</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../cli.html">Command-line interface</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">str_mut_signatures</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">str_mut_signatures.extract_tally.loh</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for str_mut_signatures.extract_tally.loh</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""Potential STR loss of heterozygosity and supporting VCF evidence."""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bisect</span><span class="w"> </span><span class="kn">import</span> <span class="n">bisect_left</span><span class="p">,</span> <span class="n">bisect_right</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">statistics</span><span class="w"> </span><span class="kn">import</span> <span class="n">median</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.quality</span><span class="w"> </span><span class="kn">import</span> <span class="n">INTEGER</span><span class="p">,</span> <span class="n">allele_depths</span><span class="p">,</span> <span class="n">parse_length_histogram</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.validate</span><span class="w"> </span><span class="kn">import</span> <span class="n">open_maybe_gzip</span><span class="p">,</span> <span class="n">parse_info</span>
+
+<span class="n">DNA</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[ACGT]+"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">IGNORECASE</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">potential_loh_lengths</span><span class="p">(</span><span class="n">normal_genotype</span><span class="p">,</span> <span class="n">tumor_genotype</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the retained and disappearing repeat lengths of a candidate."""</span>
+    <span class="n">normal_indices</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">normal_lengths</span> <span class="o">=</span> <span class="n">normal_genotype</span>
+    <span class="n">tumor_indices</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">tumor_lengths</span> <span class="o">=</span> <span class="n">tumor_genotype</span>
+    <span class="k">if</span> <span class="kc">None</span> <span class="ow">in</span> <span class="p">(</span><span class="n">normal_indices</span><span class="p">,</span> <span class="n">tumor_indices</span><span class="p">,</span> <span class="n">normal_lengths</span><span class="p">,</span> <span class="n">tumor_lengths</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">first</span><span class="p">,</span> <span class="n">second</span> <span class="o">=</span> <span class="n">normal_lengths</span>
+    <span class="n">retained</span> <span class="o">=</span> <span class="n">tumor_lengths</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">first</span> <span class="o">==</span> <span class="n">second</span> <span class="ow">or</span> <span class="n">tumor_indices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">tumor_indices</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="ow">or</span> <span class="n">retained</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">normal_lengths</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">retained</span><span class="p">,</span> <span class="n">second</span> <span class="k">if</span> <span class="n">retained</span> <span class="o">==</span> <span class="n">first</span> <span class="k">else</span> <span class="n">first</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_integer</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">if</span> <span class="n">INTEGER</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_reference_length</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">length</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">length</span> <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">length</span><span class="p">)</span> <span class="ow">and</span> <span class="n">length</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_enclosing_evidence</span><span class="p">(</span><span class="n">sample</span><span class="p">,</span> <span class="n">retained</span><span class="p">,</span> <span class="n">disappearing</span><span class="p">):</span>
+    <span class="n">counts</span> <span class="o">=</span> <span class="n">parse_length_histogram</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ENCLREADS"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="n">retained_reads</span> <span class="o">=</span> <span class="n">disappearing_reads</span> <span class="o">=</span> <span class="n">total_reads</span> <span class="o">=</span> <span class="n">fraction</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">counts</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">retained_reads</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">retained</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="n">disappearing_reads</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">disappearing</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="n">total_reads</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="n">called_reads</span> <span class="o">=</span> <span class="n">retained_reads</span> <span class="o">+</span> <span class="n">disappearing_reads</span>
+        <span class="k">if</span> <span class="n">called_reads</span><span class="p">:</span>
+            <span class="n">fraction</span> <span class="o">=</span> <span class="n">disappearing_reads</span> <span class="o">/</span> <span class="n">called_reads</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"dp"</span><span class="p">:</span> <span class="n">_integer</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"DP"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
+        <span class="s2">"enclosing_reads_total"</span><span class="p">:</span> <span class="n">total_reads</span><span class="p">,</span>
+        <span class="s2">"retained_enclosing_reads"</span><span class="p">:</span> <span class="n">retained_reads</span><span class="p">,</span>
+        <span class="s2">"disappearing_enclosing_reads"</span><span class="p">:</span> <span class="n">disappearing_reads</span><span class="p">,</span>
+        <span class="s2">"disappearing_enclosing_fraction"</span><span class="p">:</span> <span class="n">fraction</span><span class="p">,</span>
+    <span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_disappearing_haplotype</span><span class="p">(</span><span class="n">genotype</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">reference</span><span class="p">,</span> <span class="n">disappearing</span><span class="p">):</span>
+    <span class="n">indices</span><span class="p">,</span> <span class="n">separator</span><span class="p">,</span> <span class="n">lengths</span> <span class="o">=</span> <span class="n">genotype</span>
+    <span class="k">if</span> <span class="n">separator</span> <span class="o">!=</span> <span class="s2">"|"</span> <span class="ow">or</span> <span class="n">reference</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">reference</span><span class="o">.</span><span class="n">is_integer</span><span class="p">():</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">ref</span> <span class="o">=</span> <span class="n">alleles</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">called_alleles</span> <span class="o">=</span> <span class="p">[</span><span class="n">alleles</span><span class="p">[</span><span class="n">index</span><span class="p">]</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">DNA</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">allele</span><span class="p">)</span> <span class="k">for</span> <span class="n">allele</span> <span class="ow">in</span> <span class="p">[</span><span class="n">ref</span><span class="p">,</span> <span class="o">*</span><span class="n">called_alleles</span><span class="p">]):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">motif</span> <span class="o">=</span> <span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"RU"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">period</span> <span class="o">=</span> <span class="n">_integer</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PERIOD"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">period</span> <span class="ow">and</span> <span class="n">DNA</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">motif</span><span class="p">):</span>
+        <span class="n">period</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">motif</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">period</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">offsets</span> <span class="o">=</span> <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">allele</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span> <span class="k">for</span> <span class="n">allele</span> <span class="ow">in</span> <span class="n">called_alleles</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">offset</span> <span class="o">%</span> <span class="n">period</span> <span class="k">for</span> <span class="n">offset</span> <span class="ow">in</span> <span class="n">offsets</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">phased_lengths</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">reference</span><span class="p">)</span> <span class="o">+</span> <span class="n">offset</span> <span class="o">//</span> <span class="n">period</span> <span class="k">for</span> <span class="n">offset</span> <span class="ow">in</span> <span class="n">offsets</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">phased_lengths</span><span class="p">)</span> <span class="o">==</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">lengths</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">phased_lengths</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">disappearing</span><span class="p">)</span>
+    <span class="k">return</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="LOHCandidateEvidence">
+<a class="viewcode-back" href="../../../main.html#str_mut_signatures.extract_tally.loh.LOHCandidateEvidence">[docs]</a>
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">LOHCandidateEvidence</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Store the genomic location and supporting evidence for a potential</span>
+<span class="sd">    loss of heterozygosity (LOH) event at an STR locus.</span>
+
+<span class="sd">    :param chromosome:</span>
+<span class="sd">        Chromosome or contig name from the VCF record.</span>
+
+<span class="sd">    :param start:</span>
+<span class="sd">        One-based start position (``POS``).</span>
+<span class="sd">        Set to ``None`` if unavailable.</span>
+
+<span class="sd">    :param end:</span>
+<span class="sd">        Inclusive end position (``INFO/END``).</span>
+<span class="sd">        Uses the start position if the end is missing, invalid,</span>
+<span class="sd">        or smaller than the start. Both positions are set to</span>
+<span class="sd">        ``None`` if the start is unavailable.</span>
+
+<span class="sd">    :param phase_set:</span>
+<span class="sd">        Phase set identifier of the normal sample (``FORMAT/PS``).</span>
+<span class="sd">        Used to link phased STR genotypes with nearby phased variants.</span>
+<span class="sd">        Set to ``None`` if unavailable.</span>
+
+<span class="sd">    :param disappearing_haplotype:</span>
+<span class="sd">        Index of the allele lost in the tumor, based on the phased</span>
+<span class="sd">        normal genotype (0 for the first allele, 1 for the second).</span>
+
+<span class="sd">        For example, if the normal genotype is 12|15 and the tumor</span>
+<span class="sd">        genotype is 12|12, the disappearing haplotype is 1.</span>
+
+<span class="sd">        Set to ``None`` if the disappearing haplotype cannot be</span>
+<span class="sd">        determined.</span>
+
+<span class="sd">    :param report:</span>
+<span class="sd">        Dictionary containing evidence for the potential LOH event:</span>
+
+<span class="sd">        - Retained and disappearing repeat lengths.</span>
+<span class="sd">        - Whether the reference repeat length is retained.</span>
+<span class="sd">        - Available read support for the alleles.</span>
+<span class="sd">        - Supporting evidence from nearby SNPs.</span>
+<span class="sd">        - Whether the event meets the criteria for LOH counting</span>
+<span class="sd">          in the mutation matrix.</span>
+
+<span class="sd">        The dictionary is updated during VCF parsing and stored</span>
+<span class="sd">        in the ``loh`` section of the quality report.</span>
+<span class="sd">    """</span>
+
+
+    <span class="n">chromosome</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">start</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">end</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">phase_set</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">disappearing_haplotype</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">report</span><span class="p">:</span> <span class="nb">dict</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">loh_candidate_evidence</span><span class="p">(</span>
+    <span class="n">chromosome</span><span class="p">,</span> <span class="n">position</span><span class="p">,</span> <span class="n">candidate_lengths</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">normal</span><span class="p">,</span> <span class="n">tumor</span><span class="p">,</span> <span class="n">normal_genotype</span><span class="p">,</span> <span class="n">alleles</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LOHCandidateEvidence</span><span class="p">:</span>
+    <span class="n">retained</span><span class="p">,</span> <span class="n">disappearing</span> <span class="o">=</span> <span class="n">candidate_lengths</span>
+    <span class="n">reference</span> <span class="o">=</span> <span class="n">_reference_length</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"REF"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">_integer</span><span class="p">(</span><span class="n">position</span><span class="p">)</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="n">_integer</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"END"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">start</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">end</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">end</span> <span class="o">&lt;</span> <span class="n">start</span><span class="p">:</span>
+        <span class="n">end</span> <span class="o">=</span> <span class="n">start</span>
+    <span class="n">phase_set</span> <span class="o">=</span> <span class="n">_integer</span><span class="p">(</span><span class="n">normal</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PS"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+    <span class="n">haplotype</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">_disappearing_haplotype</span><span class="p">(</span><span class="n">normal_genotype</span><span class="p">,</span> <span class="n">alleles</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">reference</span><span class="p">,</span> <span class="n">disappearing</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">phase_set</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="k">else</span> <span class="kc">None</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">LOHCandidateEvidence</span><span class="p">(</span>
+        <span class="n">chromosome</span><span class="o">=</span><span class="n">chromosome</span><span class="p">,</span>
+        <span class="n">start</span><span class="o">=</span><span class="n">start</span><span class="p">,</span>
+        <span class="n">end</span><span class="o">=</span><span class="n">end</span><span class="p">,</span>
+        <span class="n">phase_set</span><span class="o">=</span><span class="n">phase_set</span><span class="p">,</span>
+        <span class="n">disappearing_haplotype</span><span class="o">=</span><span class="n">haplotype</span><span class="p">,</span>
+        <span class="n">report</span><span class="o">=</span><span class="p">{</span>
+            <span class="s2">"retained_length"</span><span class="p">:</span> <span class="n">retained</span><span class="p">,</span>
+            <span class="s2">"disappearing_length"</span><span class="p">:</span> <span class="n">disappearing</span><span class="p">,</span>
+            <span class="s2">"retained_matches_reference"</span><span class="p">:</span> <span class="n">retained</span> <span class="o">==</span> <span class="n">reference</span> <span class="k">if</span> <span class="n">reference</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"counted_in_matrix"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+            <span class="s2">"normal"</span><span class="p">:</span> <span class="n">_enclosing_evidence</span><span class="p">(</span><span class="n">normal</span><span class="p">,</span> <span class="n">retained</span><span class="p">,</span> <span class="n">disappearing</span><span class="p">),</span>
+            <span class="s2">"tumor"</span><span class="p">:</span> <span class="n">_enclosing_evidence</span><span class="p">(</span><span class="n">tumor</span><span class="p">,</span> <span class="n">retained</span><span class="p">,</span> <span class="n">disappearing</span><span class="p">),</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_single_base_allele</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">value</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="ow">in</span> <span class="s2">"ACGT"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">is_snp_record</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">alt</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">format_keys</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Recognize SNPs without a record-level STR annotation."""</span>
+    <span class="k">if</span> <span class="n">copy_number_field</span> <span class="ow">in</span> <span class="n">format_keys</span> <span class="ow">and</span> <span class="s2">"RU"</span> <span class="ow">in</span> <span class="n">info</span> <span class="ow">and</span> <span class="s2">"REF"</span> <span class="ow">in</span> <span class="n">info</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">_single_base_allele</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span>
+        <span class="n">_single_base_allele</span><span class="p">(</span><span class="n">allele</span><span class="p">)</span> <span class="ow">and</span> <span class="n">allele</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="o">!=</span> <span class="n">ref</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span> <span class="k">for</span> <span class="n">allele</span> <span class="ow">in</span> <span class="n">alt</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+    <span class="p">)</span>
+
+
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_SNP</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Store a nearby biallelic SNP with a heterozygous normal genotype."""</span>
+
+    <span class="n">pos</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">ref</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">alt</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">normal_gt</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">phase_set</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">tumor_ad</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">evidence</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">candidate</span><span class="p">:</span> <span class="n">LOHCandidateEvidence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Summarize tumor allele support near a potential LOH event.</span>
+
+<span class="sd">        :param candidate: STR candidate used to link the disappearing</span>
+<span class="sd">            haplotype to the SNP's normal genotype through a shared phase set.</span>
+<span class="sd">        :returns: SNP details and available tumor allele fractions.</span>
+<span class="sd">        """</span>
+
+        <span class="n">alt_fraction</span> <span class="o">=</span> <span class="n">minor_fraction</span> <span class="o">=</span> <span class="n">disappearing_fraction</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">total</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">total</span><span class="p">:</span>
+                <span class="n">alt_fraction</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">total</span>
+                <span class="n">minor_fraction</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span><span class="p">)</span> <span class="o">/</span> <span class="n">total</span>
+                <span class="n">haplotype</span> <span class="o">=</span> <span class="n">candidate</span><span class="o">.</span><span class="n">disappearing_haplotype</span>
+                <span class="k">if</span> <span class="n">haplotype</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">phase_set</span> <span class="o">==</span> <span class="n">candidate</span><span class="o">.</span><span class="n">phase_set</span><span class="p">:</span>
+                    <span class="n">snp_allele</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">normal_gt</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)[</span><span class="n">haplotype</span><span class="p">])</span>
+                    <span class="n">disappearing_fraction</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span><span class="p">[</span><span class="n">snp_allele</span><span class="p">]</span> <span class="o">/</span> <span class="n">total</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"pos"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span>
+            <span class="s2">"ref"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">ref</span><span class="p">,</span>
+            <span class="s2">"alt"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">alt</span><span class="p">,</span>
+            <span class="s2">"normal_gt"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">normal_gt</span><span class="p">,</span>
+            <span class="s2">"tumor_ad"</span><span class="p">:</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">tumor_ad</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"tumor_alt_fraction"</span><span class="p">:</span> <span class="n">alt_fraction</span><span class="p">,</span>
+            <span class="s2">"tumor_minor_allele_fraction"</span><span class="p">:</span> <span class="n">minor_fraction</span><span class="p">,</span>
+            <span class="s2">"tumor_disappearing_haplotype_fraction"</span><span class="p">:</span> <span class="n">disappearing_fraction</span><span class="p">,</span>
+        <span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_candidate_windows</span><span class="p">(</span><span class="n">candidates</span><span class="p">,</span> <span class="n">window_bp</span><span class="p">):</span>
+    <span class="n">bounds</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">candidate</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">candidate</span><span class="o">.</span><span class="n">start</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">bounds</span><span class="p">[</span><span class="n">candidate</span><span class="o">.</span><span class="n">chromosome</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="p">(</span><span class="n">candidate</span><span class="o">.</span><span class="n">start</span> <span class="o">-</span> <span class="n">window_bp</span><span class="p">,</span> <span class="n">candidate</span><span class="o">.</span><span class="n">end</span> <span class="o">+</span> <span class="n">window_bp</span><span class="p">)</span>
+            <span class="p">)</span>
+    <span class="n">merged</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">chromosome</span><span class="p">,</span> <span class="n">windows</span> <span class="ow">in</span> <span class="n">bounds</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">intervals</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">windows</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">intervals</span> <span class="ow">and</span> <span class="n">start</span> <span class="o">&lt;=</span> <span class="n">intervals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]:</span>
+                <span class="n">earlier_start</span><span class="p">,</span> <span class="n">earlier_end</span> <span class="o">=</span> <span class="n">intervals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+                <span class="n">intervals</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">earlier_start</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">end</span><span class="p">,</span> <span class="n">earlier_end</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">intervals</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">))</span>
+        <span class="n">merged</span><span class="p">[</span><span class="n">chromosome</span><span class="p">]</span> <span class="o">=</span> <span class="p">([</span><span class="n">start</span> <span class="k">for</span> <span class="n">start</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">intervals</span><span class="p">],</span> <span class="p">[</span><span class="n">end</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">end</span> <span class="ow">in</span> <span class="n">intervals</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">merged</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_read_nearby_snps</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">windows</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">,</span> <span class="n">filter_by_pass</span><span class="p">):</span>
+    <span class="n">snps</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">open_maybe_gzip</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">stream</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">line</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">cols</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">11</span> <span class="ow">or</span> <span class="n">cols</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">windows</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">ref</span><span class="p">,</span> <span class="n">alt</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">5</span><span class="p">]</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">_single_base_allele</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_single_base_allele</span><span class="p">(</span><span class="n">alt</span><span class="p">)):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">filter_by_pass</span> <span class="ow">and</span> <span class="n">cols</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"PASS"</span><span class="p">,</span> <span class="s2">"."</span><span class="p">}:</span>
+                <span class="k">continue</span>
+            <span class="n">pos</span> <span class="o">=</span> <span class="n">_integer</span><span class="p">(</span><span class="n">cols</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">pos</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">starts</span><span class="p">,</span> <span class="n">ends</span> <span class="o">=</span> <span class="n">windows</span><span class="p">[</span><span class="n">cols</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+            <span class="n">interval</span> <span class="o">=</span> <span class="n">bisect_right</span><span class="p">(</span><span class="n">starts</span><span class="p">,</span> <span class="n">pos</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="n">interval</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">pos</span> <span class="o">&gt;</span> <span class="n">ends</span><span class="p">[</span><span class="n">interval</span><span class="p">]:</span>
+                <span class="k">continue</span>
+            <span class="n">format_keys</span> <span class="o">=</span> <span class="n">cols</span><span class="p">[</span><span class="mi">8</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">is_snp_record</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">alt</span><span class="p">,</span> <span class="n">parse_info</span><span class="p">(</span><span class="n">cols</span><span class="p">[</span><span class="mi">7</span><span class="p">]),</span> <span class="n">format_keys</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">normal</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">format_keys</span><span class="p">,</span> <span class="n">cols</span><span class="p">[</span><span class="mi">9</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)))</span>
+            <span class="n">gt</span> <span class="o">=</span> <span class="n">normal</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GT"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">gt</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"0/1"</span><span class="p">,</span> <span class="s2">"1/0"</span><span class="p">,</span> <span class="s2">"0|1"</span><span class="p">,</span> <span class="s2">"1|0"</span><span class="p">}:</span>
+                <span class="k">continue</span>
+            <span class="n">tumor</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">format_keys</span><span class="p">,</span> <span class="n">cols</span><span class="p">[</span><span class="mi">10</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)))</span>
+            <span class="n">snps</span><span class="p">[</span><span class="n">cols</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">_SNP</span><span class="p">(</span>
+                    <span class="n">pos</span><span class="o">=</span><span class="n">pos</span><span class="p">,</span>
+                    <span class="n">ref</span><span class="o">=</span><span class="n">ref</span><span class="p">,</span>
+                    <span class="n">alt</span><span class="o">=</span><span class="n">alt</span><span class="p">,</span>
+                    <span class="n">normal_gt</span><span class="o">=</span><span class="n">gt</span><span class="p">,</span>
+                    <span class="n">phase_set</span><span class="o">=</span><span class="n">_integer</span><span class="p">(</span><span class="n">normal</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"PS"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span> <span class="k">if</span> <span class="s2">"|"</span> <span class="ow">in</span> <span class="n">gt</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">tumor_ad</span><span class="o">=</span><span class="n">allele_depths</span><span class="p">(</span><span class="n">tumor</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mi">2</span><span class="p">,</span> <span class="p">[]),</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">snps</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">add_nearby_snp_evidence</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">candidates</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">,</span> <span class="n">window_bp</span><span class="p">,</span> <span class="n">filter_by_pass</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Read SNPs once for overlapping candidate windows, then summarize each locus."""</span>
+    <span class="n">windows</span> <span class="o">=</span> <span class="n">_candidate_windows</span><span class="p">(</span><span class="n">candidates</span><span class="p">,</span> <span class="n">window_bp</span><span class="p">)</span>
+    <span class="n">indexed_snps</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="n">windows</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">chromosome</span><span class="p">,</span> <span class="n">snps</span> <span class="ow">in</span> <span class="n">_read_nearby_snps</span><span class="p">(</span>
+            <span class="n">path</span><span class="p">,</span> <span class="n">windows</span><span class="p">,</span> <span class="n">copy_number_field</span><span class="p">,</span> <span class="n">filter_by_pass</span>
+        <span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">snps</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">snp</span><span class="p">:</span> <span class="p">(</span><span class="n">snp</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span> <span class="n">snp</span><span class="o">.</span><span class="n">ref</span><span class="p">,</span> <span class="n">snp</span><span class="o">.</span><span class="n">alt</span><span class="p">))</span>
+            <span class="n">indexed_snps</span><span class="p">[</span><span class="n">chromosome</span><span class="p">]</span> <span class="o">=</span> <span class="p">([</span><span class="n">snp</span><span class="o">.</span><span class="n">pos</span> <span class="k">for</span> <span class="n">snp</span> <span class="ow">in</span> <span class="n">snps</span><span class="p">],</span> <span class="n">snps</span><span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">candidate</span> <span class="ow">in</span> <span class="n">candidates</span><span class="p">:</span>
+        <span class="n">records</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">candidate</span><span class="o">.</span><span class="n">start</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">candidate</span><span class="o">.</span><span class="n">chromosome</span> <span class="ow">in</span> <span class="n">indexed_snps</span><span class="p">:</span>
+            <span class="n">positions</span><span class="p">,</span> <span class="n">snps</span> <span class="o">=</span> <span class="n">indexed_snps</span><span class="p">[</span><span class="n">candidate</span><span class="o">.</span><span class="n">chromosome</span><span class="p">]</span>
+            <span class="n">left</span> <span class="o">=</span> <span class="n">bisect_left</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="n">candidate</span><span class="o">.</span><span class="n">start</span> <span class="o">-</span> <span class="n">window_bp</span><span class="p">)</span>
+            <span class="n">right</span> <span class="o">=</span> <span class="n">bisect_right</span><span class="p">(</span><span class="n">positions</span><span class="p">,</span> <span class="n">candidate</span><span class="o">.</span><span class="n">end</span> <span class="o">+</span> <span class="n">window_bp</span><span class="p">)</span>
+            <span class="n">records</span> <span class="o">=</span> <span class="p">[</span><span class="n">snp</span><span class="o">.</span><span class="n">evidence</span><span class="p">(</span><span class="n">candidate</span><span class="p">)</span> <span class="k">for</span> <span class="n">snp</span> <span class="ow">in</span> <span class="n">snps</span><span class="p">[</span><span class="n">left</span><span class="p">:</span><span class="n">right</span><span class="p">]]</span>
+        <span class="n">fractions</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">row</span><span class="p">[</span><span class="s2">"tumor_minor_allele_fraction"</span><span class="p">]</span>
+            <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">records</span>
+            <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"tumor_minor_allele_fraction"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="p">]</span>
+        <span class="n">candidate</span><span class="o">.</span><span class="n">report</span><span class="p">[</span><span class="s2">"nearby_snps"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"normal_heterozygous_count"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">records</span><span class="p">),</span>
+            <span class="s2">"usable_count"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">fractions</span><span class="p">),</span>
+            <span class="s2">"median_tumor_minor_allele_fraction"</span><span class="p">:</span> <span class="n">median</span><span class="p">(</span><span class="n">fractions</span><span class="p">)</span> <span class="k">if</span> <span class="n">fractions</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="s2">"records"</span><span class="p">:</span> <span class="n">records</span><span class="p">,</span>
+        <span class="p">}</span>
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Olesia Kondrateva.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
