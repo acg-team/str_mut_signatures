@@ -185,7 +185,7 @@
 
 <span class="sd">    This function converts per-locus STR mutation calls into a sample-by-feature</span>
 <span class="sd">    count matrix. Feature definitions are controlled by repeat-unit length,</span>
-<span class="sd">    repeat-unit content, reference length, and somatic change options.</span>
+<span class="sd">    repeat-unit content, normal allele repeat count, and somatic change options.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -224,8 +224,9 @@
 <span class="sd">          - ``mixed`` : mixed A/T and G/C</span>
 
 <span class="sd">    ref_length : bool, default True</span>
-<span class="sd">        If True, include a reference-length component derived from the</span>
-<span class="sd">        normal allele repeat counts.</span>
+<span class="sd">        If True, include the matched normal allele's repeat count in the</span>
+<span class="sd">        feature key. The parser reads allele counts from ``FORMAT/REPCN``</span>
+<span class="sd">        or ``FORMAT/REPLEN`` and stores ``INFO/REF`` separately in ``ref``.</span>
 
 <span class="sd">        - Phased genotypes: per-allele normal repeat count</span>
 <span class="sd">        - Unphased genotypes: normal repeat count from the inferred allele pair</span>

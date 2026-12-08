@@ -173,13 +173,13 @@ pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </s
     <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>    <span class="c1"># Include repeat unit length (e.g. LEN1, LEN2)</span>
     <span class="n">ru</span><span class="o">=</span><span class="s2">"class"</span><span class="p">,</span>        <span class="c1"># Include base composition (AT_only, GC_only, mixed)</span>
                        <span class="c1"># Use "ru" for the full motif or None to exclude it</span>
-    <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>   <span class="c1"># Include reference repeat count</span>
+    <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>   <span class="c1"># Include the matched normal allele's repeat count</span>
     <span class="n">change</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>       <span class="c1"># Include tumor–normal repeat-length change</span>
 <span class="p">)</span>
 
 <span class="c1"># Example mutation feature: LEN2_AT_only_10_+1</span>
 <span class="c1"># Repeat unit length = 2 bp, motif contains only A/T,</span>
-<span class="c1"># reference repeat count = 10, insertion of one repeat unit.</span>
+<span class="c1"># normal allele repeat count = 10, insertion of one repeat unit.</span>
 
 <span class="n">matrix</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"counts_raw.tsv"</span><span class="p">,</span> <span class="n">sep</span><span class="o">=</span><span class="s2">"</span><span class="se">\t</span><span class="s2">"</span><span class="p">)</span>
 
@@ -369,7 +369,9 @@ str_mut_signatures<span class="w"> </span>project<span class="w"> </span>--help
 <p>The following STR annotations are used:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">INFO/RU</span></code>: repeat unit (e.g. <code class="docutils literal notranslate"><span class="pre">A</span></code> or <code class="docutils literal notranslate"><span class="pre">AT</span></code>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code>: number of repeat copies in the reference genome.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code>: number of repeat copies in the reference genome. The
+parser checks that the VCF header declares it and saves the value in the
+extracted <code class="docutils literal notranslate"><span class="pre">ref</span></code> column.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">FORMAT/REPCN</span></code>: repeat copy number for each allele (GangSTR and annotated VCFs).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">FORMAT/REPLEN</span></code>: repeat length in repeat units for each allele (conSTRain).</p></li>
 </ul>
@@ -510,9 +512,11 @@ mutation or a genotyping error.</p>
 </pre></div>
 </div>
 <p>The quality report includes LOH candidates, whether they were counted,
-reference allele retention, enclosing-read support, and nearby SNP evidence
-when available. <code class="docutils literal notranslate"><span class="pre">snp_window_bp</span></code> controls the search distance on each side
-of the STR for SNPs in the same paired VCF (100 kb by default).</p>
+enclosing-read support, and nearby SNP evidence when available. The
+<code class="docutils literal notranslate"><span class="pre">retained_matches_reference</span></code> field records whether the retained allele’s
+repeat count equals <code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code> when a reference count is available.
+<code class="docutils literal notranslate"><span class="pre">snp_window_bp</span></code> controls the search distance on each side of the STR for
+SNPs in the same paired VCF (100 kb by default).</p>
 <p>For LOH counting without quality filtering, use
 <code class="docutils literal notranslate"><span class="pre">QualityFilterConfig(loh=LOHConfig())</span></code>. To view the available LOH parameters,
 use <code class="docutils literal notranslate"><span class="pre">help(LOHConfig)</span></code> or see the <a class="reference external" href="https://acg-team.github.io/str_mut_signatures/">API documentation</a>.</p>
@@ -532,20 +536,21 @@ independently:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">ru_length</span></code>: include repeat-unit length in base pairs.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">ru</span></code>: use <code class="docutils literal notranslate"><span class="pre">&quot;ru&quot;</span></code> for the full motif, <code class="docutils literal notranslate"><span class="pre">&quot;class&quot;</span></code> for its base composition
 (<code class="docutils literal notranslate"><span class="pre">AT_only</span></code>, <code class="docutils literal notranslate"><span class="pre">GC_only</span></code>, or <code class="docutils literal notranslate"><span class="pre">mixed</span></code>), or <code class="docutils literal notranslate"><span class="pre">None</span></code> to omit motif content.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">ref_length</span></code>: include the reference repeat count.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ref_length</span></code>: include the matched normal allele’s repeat count from
+<code class="docutils literal notranslate"><span class="pre">FORMAT/REPCN</span></code> or <code class="docutils literal notranslate"><span class="pre">FORMAT/REPLEN</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">change</span></code>: include the tumor–normal change in repeat copies.</p></li>
 </ul>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Motif length, base class, reference length and change</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Motif length, base class, normal allele repeat count and change</span>
 <span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
     <span class="n">mutations</span><span class="p">,</span> <span class="n">ru_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">ru</span><span class="o">=</span><span class="s2">"class"</span><span class="p">,</span> <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">change</span><span class="o">=</span><span class="kc">True</span>
 <span class="p">)</span>
 <span class="c1"># Example feature: LEN2_AT_only_15_+1</span>
 
-<span class="c1"># Full motif, reference length and change</span>
+<span class="c1"># Full motif, normal allele repeat count and change</span>
 <span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
     <span class="n">mutations</span><span class="p">,</span> <span class="n">ru_length</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">ru</span><span class="o">=</span><span class="s2">"ru"</span><span class="p">,</span> <span class="n">ref_length</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">change</span><span class="o">=</span><span class="kc">True</span>
 <span class="p">)</span>
-<span class="c1"># Example feature: AT_15_+1</span>
+<span class="c1"># Example feature: AC_4_-1</span>
 
 <span class="c1"># Motif length and change only</span>
 <span class="n">matrix</span> <span class="o">=</span> <span class="n">build_mutation_matrix</span><span class="p">(</span>
@@ -555,7 +560,10 @@ independently:</p>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">LEN2_AT_only_15_+1</span></code> describes an STR with a two-base motif containing only
-A and T, a reference repeat count of 15, and a one-copy insertion.</p>
+A and T, 15 repeat copies in the normal allele, and a one-copy gain in the
+paired tumor allele.</p>
+<p>At a locus with motif <code class="docutils literal notranslate"><span class="pre">AC</span></code> and <code class="docutils literal notranslate"><span class="pre">INFO/REF=8</span></code>, repeat counts of <code class="docutils literal notranslate"><span class="pre">4/6</span></code> in
+the normal sample and <code class="docutils literal notranslate"><span class="pre">3/6</span></code> in the tumor sample produce <code class="docutils literal notranslate"><span class="pre">AC_4_-1</span></code>.</p>
 <p>For unphased genotypes, shared repeat lengths are matched first. For example,
 <code class="docutils literal notranslate"><span class="pre">13/19</span></code> in the normal and <code class="docutils literal notranslate"><span class="pre">12/13</span></code> in the tumor gives one inferred change
 from 19 to 12 (<code class="docutils literal notranslate"><span class="pre">-7</span></code>). If both genotypes are phased, alleles are compared

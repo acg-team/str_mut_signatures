@@ -396,7 +396,7 @@ With LOH counting enabled, mutation rows also carry potential_loh flags.</p>
 <dd><p>Build a somatic STR mutation count matrix from paired tumor–normal data.</p>
 <p>This function converts per-locus STR mutation calls into a sample-by-feature
 count matrix. Feature definitions are controlled by repeat-unit length,
-repeat-unit content, reference length, and somatic change options.</p>
+repeat-unit content, normal allele repeat count, and somatic change options.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -432,8 +432,9 @@ Use base-composition class of the repeat unit:</p>
 </li>
 </ul>
 </p></li>
-<li><p><strong>ref_length</strong> (<em>bool</em><em>, </em><em>default True</em>) – <p>If True, include a reference-length component derived from the
-normal allele repeat counts.</p>
+<li><p><strong>ref_length</strong> (<em>bool</em><em>, </em><em>default True</em>) – <p>If True, include the matched normal allele’s repeat count in the
+feature key. The parser reads allele counts from <code class="docutils literal notranslate"><span class="pre">FORMAT/REPCN</span></code>
+or <code class="docutils literal notranslate"><span class="pre">FORMAT/REPLEN</span></code> and stores <code class="docutils literal notranslate"><span class="pre">INFO/REF</span></code> separately in <code class="docutils literal notranslate"><span class="pre">ref</span></code>.</p>
 <ul>
 <li><p>Phased genotypes: per-allele normal repeat count</p></li>
 <li><p>Unphased genotypes: normal repeat count from the inferred allele pair</p></li>
