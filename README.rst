@@ -118,13 +118,13 @@ Basic Python pipeline
         ru_length=True,    # Include repeat unit length (e.g. LEN1, LEN2)
         ru="class",        # Include base composition (AT_only, GC_only, mixed)
                            # Use "ru" for the full motif or None to exclude it
-        ref_length=True,   # Include reference repeat count
+        ref_length=True,   # Include the matched normal allele's repeat count
         change=True,       # Include tumor–normal repeat-length change
     )
 
     # Example mutation feature: LEN2_AT_only_10_+1
     # Repeat unit length = 2 bp, motif contains only A/T,
-    # reference repeat count = 10, insertion of one repeat unit.
+    # normal allele repeat count = 10, insertion of one repeat unit.
 
     matrix.to_csv("counts_raw.tsv", sep="\t")
 
@@ -324,7 +324,9 @@ The first two sample columns after ``FORMAT`` must be in this order:
 The following STR annotations are used:
 
 - ``INFO/RU``: repeat unit (e.g. ``A`` or ``AT``).
-- ``INFO/REF``: number of repeat copies in the reference genome.
+- ``INFO/REF``: number of repeat copies in the reference genome. The
+  parser checks that the VCF header declares it and saves the value in the
+  extracted ``ref`` column.
 - ``FORMAT/REPCN``: repeat copy number for each allele (GangSTR and annotated VCFs).
 - ``FORMAT/REPLEN``: repeat length in repeat units for each allele (conSTRain).
 
@@ -495,9 +497,11 @@ Enable LOH counting by passing ``LOHConfig`` to the ``loh`` parameter of
     print(report["summary"]["potential_loh"])
 
 The quality report includes LOH candidates, whether they were counted,
-reference allele retention, enclosing-read support, and nearby SNP evidence
-when available. ``snp_window_bp`` controls the search distance on each side
-of the STR for SNPs in the same paired VCF (100 kb by default).
+enclosing-read support, and nearby SNP evidence when available. The
+``retained_matches_reference`` field records whether the retained allele's
+repeat count equals ``INFO/REF`` when a reference count is available.
+``snp_window_bp`` controls the search distance on each side of the STR for
+SNPs in the same paired VCF (100 kb by default).
 
 For LOH counting without quality filtering, use
 ``QualityFilterConfig(loh=LOHConfig())``. To view the available LOH parameters,
@@ -522,22 +526,23 @@ independently:
 - ``ru_length``: include repeat-unit length in base pairs.
 - ``ru``: use ``"ru"`` for the full motif, ``"class"`` for its base composition
   (``AT_only``, ``GC_only``, or ``mixed``), or ``None`` to omit motif content.
-- ``ref_length``: include the reference repeat count.
+- ``ref_length``: include the matched normal allele's repeat count from
+  ``FORMAT/REPCN`` or ``FORMAT/REPLEN``.
 - ``change``: include the tumor–normal change in repeat copies.
 
 .. code-block:: python
 
-    # Motif length, base class, reference length and change
+    # Motif length, base class, normal allele repeat count and change
     matrix = build_mutation_matrix(
         mutations, ru_length=True, ru="class", ref_length=True, change=True
     )
     # Example feature: LEN2_AT_only_15_+1
 
-    # Full motif, reference length and change
+    # Full motif, normal allele repeat count and change
     matrix = build_mutation_matrix(
         mutations, ru_length=False, ru="ru", ref_length=True, change=True
     )
-    # Example feature: AT_15_+1
+    # Example feature: AC_4_-1
 
     # Motif length and change only
     matrix = build_mutation_matrix(
@@ -546,7 +551,11 @@ independently:
     # Example feature: LEN2_+1
 
 ``LEN2_AT_only_15_+1`` describes an STR with a two-base motif containing only
-A and T, a reference repeat count of 15, and a one-copy insertion.
+A and T, 15 repeat copies in the normal allele, and a one-copy gain in the
+paired tumor allele.
+
+At a locus with motif ``AC`` and ``INFO/REF=8``, repeat counts of ``4/6`` in
+the normal sample and ``3/6`` in the tumor sample produce ``AC_4_-1``.
 
 For unphased genotypes, shared repeat lengths are matched first. For example,
 ``13/19`` in the normal and ``12/13`` in the tumor gives one inferred change

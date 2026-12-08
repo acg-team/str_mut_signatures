@@ -150,7 +150,7 @@ Examples:
     build_matrix_parser.add_argument(
         "--ref-length",
         action="store_true",
-        help="Include reference repeat length in feature labels.",
+        help="Include the matched normal allele's repeat count in feature labels.",
     )
 
     build_matrix_parser.add_argument(

@@ -79,7 +79,7 @@ def run_full_pipeline(vcf_dir: str | Path, outdir: str | Path, n_signatures: int
     matrix = build_mutation_matrix(
         mutations,
         ru="length",      # use motif length: LEN1, LEN2, ...
-        ref_length=True,  # include reference repeat length
+        ref_length=True,  # include the matched normal allele's repeat count
         change=True,      # include tumor–normal change (somatic events only)
     )
 

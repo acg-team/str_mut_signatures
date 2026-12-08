@@ -111,7 +111,7 @@ def build_mutation_matrix(
 
     This function converts per-locus STR mutation calls into a sample-by-feature
     count matrix. Feature definitions are controlled by repeat-unit length,
-    repeat-unit content, reference length, and somatic change options.
+    repeat-unit content, normal allele repeat count, and somatic change options.
 
     Parameters
     ----------
@@ -150,8 +150,9 @@ def build_mutation_matrix(
           - ``mixed`` : mixed A/T and G/C
 
     ref_length : bool, default True
-        If True, include a reference-length component derived from the
-        normal allele repeat counts.
+        If True, include the matched normal allele's repeat count in the
+        feature key. The parser reads allele counts from ``FORMAT/REPCN``
+        or ``FORMAT/REPLEN`` and stores ``INFO/REF`` separately in ``ref``.
 
         - Phased genotypes: per-allele normal repeat count
         - Unphased genotypes: normal repeat count from the inferred allele pair
